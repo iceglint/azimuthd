@@ -1,0 +1,22 @@
+[Unit]
+Description=Cortex qq-ingress (example; activation is a separate deployment)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azimuthd
+Group=azimuthd
+WorkingDirectory=/var/lib/azimuthd
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/azimuthd/bin/azimuthctl ingress --platform qq --config /var/lib/azimuthd/config.json
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=60
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

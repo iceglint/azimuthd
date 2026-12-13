@@ -1,0 +1,9 @@
+abi <abi/4.0>,
+
+include <tunables/global>
+
+/usr/local/bin/agy flags=(unconfined) {
+  userns,
+
+  include if exists <local/qq-agent-agy-userns>
+}

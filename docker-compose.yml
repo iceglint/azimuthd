@@ -1,0 +1,25 @@
+services:
+  cortex:
+    # The default image is text-only. For rich rendering, use an optional
+    # renderer on the same private network and set renderer_url in config.json,
+    # or supply a custom image with Node/Chromium and run render setup as its user.
+    build:
+      context: .
+      args:
+        CORTEX_EXTRAS: ${CORTEX_EXTRAS:-}
+    # Platform credentials belong to the host adapter; harness child environments filter them.
+    environment:
+      - SLACK_BOT_TOKEN
+      - SLACK_APP_TOKEN
+      - ONEBOT_ACCESS_TOKEN
+    volumes:
+      - cortex-state:/var/lib/cortex
+  chat:
+    profiles: ["demo"]
+    build:
+      context: .
+    command: ["azimuthctl", "chat", "--once", "ping"]
+    healthcheck:
+      disable: true
+volumes:
+  cortex-state:

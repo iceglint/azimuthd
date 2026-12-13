@@ -1,0 +1,14 @@
+{
+  "name": "data-peek",
+  "command": "data-peek",
+  "aliases": [
+    "azimuth-data-peek"
+  ],
+  "access": "private",
+  "category": "Inspect, select or compare JSON, JSONL and CSV data.",
+  "keywords": [
+    "data-peek",
+    "schema"
+  ],
+  "doc": "PLUGIN.md"
+}

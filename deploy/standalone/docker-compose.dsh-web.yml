@@ -1,0 +1,21 @@
+services:
+  caddy:
+    image: caddy:2
+    profiles: [caddy]
+    network_mode: host
+    environment:
+      DSH_WEB_DOMAIN: ${DSH_WEB_DOMAIN:-dsh.example.com}
+    volumes:
+      - ./Caddyfile.dsh-web.example:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+  nginx:
+    image: nginx:stable
+    profiles: [nginx]
+    network_mode: host
+    volumes:
+      - ./nginx-dsh-web.conf.example:/etc/nginx/conf.d/default.conf:ro
+      - ${DSH_TLS_CERT_DIR:-./certs}:/etc/nginx/certs:ro
+volumes:
+  caddy_data:
+  caddy_config:

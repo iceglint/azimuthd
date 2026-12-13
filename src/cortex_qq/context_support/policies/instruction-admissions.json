@@ -1,0 +1,378 @@
+{
+  "schema_version": 1,
+  "owner": "cortex/qq-policy",
+  "carrier_classes": [
+    "workspace_always_on",
+    "skill_routed",
+    "controller_stable",
+    "trusted_task_context",
+    "status_on_demand",
+    "record_only"
+  ],
+  "documents": [
+    {
+      "path": "execution-resource-state.md",
+      "allowed_carriers": [
+        "trusted_task_context"
+      ],
+      "records": [
+        {
+          "id": "COLLAB-RESOURCE-CONTEXT-001",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "trusted_task_context",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/execution-resource-state.md"
+          ],
+          "situation": "A private workspace-write Codex binding with an execution_resources contract assembles an ordinary, continued, steered or scheduled task.",
+          "consumer": "Only Codex bindings whose validated configuration enables bounded execution resources.",
+          "required_behavior": "Project the current enforced memory limit, child-subtree usage, task deadline, system/data free capacity and analysis environment as one compact trusted task context. Use it to choose a proportionate execution path without treating it as operational authority.",
+          "omission_consequence": "The bounded Agent can start ordinary analysis without knowing the enforced limit, available workspace capacity or intended analysis environment, leading to avoidable task failure or writes to the wrong volume.",
+          "scope": "One generated volatile trusted-task-context block per task on an execution_resources binding; it does not apply to other bindings.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The user supersedes the bounded Controller resource contract or the execution_resources task-context projection is removed."
+          },
+          "authority_effect": "Informational only. It grants no cleanup, privilege elevation, host modification, limit bypass, other-task interruption, deployment or external action.",
+          "narrower_carrier_insufficient": "Stable workspace guidance cannot carry current cgroup usage, deadline and filesystem capacity, while on-demand discovery would consume a tool turn and may inspect more host state than required.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "A bounded resource value is unavailable or tight, or the Agent wants to respond by changing host state or bypassing the configured limits.",
+            "prohibited_action": "Do not invent values, scan unrelated host state, clean storage, elevate privileges, modify the host, bypass limits, interrupt other tasks or change deployment based on this context.",
+            "recurring_consequence": "Each task could otherwise turn a read-only resource baseline into unauthorized host operations or unbounded discovery.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "resource-state.md",
+      "allowed_carriers": [
+        "trusted_task_context"
+      ],
+      "records": [
+        {
+          "id": "CONTROLLER-TURN-RESOURCE-STATE",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "trusted_task_context",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/resource-state.md"
+          ],
+          "situation": "A Controller assembles trusted context for an ordinary, continued, steered or scheduled turn while the maintained host resource snapshot may be available.",
+          "consumer": "Every Codex, AGY and OpenCode Controller turn, selected by binding access for private or public projection.",
+          "required_behavior": "Read at most one compact snapshot without refreshing it. Project approved private details or bounded public percentages, component levels and age. Treat stale, malformed, missing or unreadable state as unknown. Use warning or critical guidance descriptively, including avoiding browser-class high-memory work when critical; public Agents do not volunteer operational values solely because they were injected.",
+          "omission_consequence": "Agents repeatedly rescan the host or make resource-heavy choices without the maintained baseline, while public and private projections can drift.",
+          "scope": "One generated volatile trusted-task-context block per applicable Controller turn; it is not a stable workspace policy or a user-visible report.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The user supersedes the per-turn resource-state behavior, projection boundary, stale policy or central sampler contract."
+          },
+          "authority_effect": "Informational and descriptive only. It grants no cleanup, restart, task interruption, deployment, permission or sandbox change, external action, autonomous refresh or other operational authority.",
+          "narrower_carrier_insufficient": "On-demand status requires each Agent to rediscover host state, while stable policy cannot safely carry volatile values; the trusted task context must carry the current maintained snapshot on every turn.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "The snapshot is stale, malformed, missing or unreadable, or warning and critical guidance is present.",
+            "prohibited_action": "Do not treat unavailable state as normal, autonomously refresh or scan the host, hard-block the task, expose public operational values without need, or infer any cleanup, restart, interruption, deployment or permission authority.",
+            "recurring_consequence": "Every turn can otherwise create per-turn scanning, false-normal decisions, public over-disclosure or unauthorized operational side effects.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "task-lifecycle.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CONTROLLER-PUBLIC-LEGACY-TASK-LIFECYCLE",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/task-lifecycle.md"
+          ],
+          "situation": "A public task reaches the existing legacy stop/continue decision.",
+          "consumer": "Public composition only; preserves the existing public developer paragraph.",
+          "required_behavior": "Before ending, establish verified completion, a concrete unresolved problem preventing completion now, or the specific user fact, choice or authority genuinely required. Otherwise continue available authorized in-scope work through proportionate verification. Progress, diagnosis, prerequisites and next-step prose are not terminal conditions.",
+          "omission_consequence": "Public tasks could otherwise lose their existing lifecycle guidance.",
+          "scope": "Existing public lifecycle paragraph; no new private behavior is projected here.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The user supersedes the private stop/continue behavior or the Controller policy composition contract changes."
+          },
+          "authority_effect": "Requires continuation only within the accepted action and existing authority; grants no background execution, external or destructive action, implementation after a diagnosis-only request, publication, deployment, restart or new permission.",
+          "narrower_carrier_insufficient": "A workspace Skill or workspace rule may be absent or loaded after task routing; every private task must receive the stopping condition before those layers.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "A private task is unfinished, no specific user input is needed, and an authorized available action can advance it.",
+            "prohibited_action": "Do not stop after progress, diagnosis, prerequisites or next-step prose; do not ask for a generic continue. Also do not invent background continuation or broaden the requested action.",
+            "recurring_consequence": "The user otherwise has to reconnect ordinary execution stages and repeatedly tell Agents to continue work they could already complete.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "private-safety.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CONTROLLER-PRIVATE-SAFETY-CONSENT",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/private-safety.md"
+          ],
+          "situation": "A private interactive or private scheduled Controller task is interpreted before workspace and Skill routing.",
+          "consumer": "Controller-governed private interactive and private scheduled Codex entries.",
+          "required_behavior": "Do not silently restrict evidence, capability, audience, workflow, cost or scope for discretionary privacy or safety reasons. State the concrete restriction, risk and loss and obtain explicit user agreement first. Before adding security architecture or ceremony, verify whether direct reuse, installation, configuration or documentation of an existing capability satisfies the accepted task. Preserve genuine higher-priority prohibitions, real-action authority boundaries and background credential hygiene.",
+          "omission_consequence": "Private tasks can repeatedly lose required evidence or expand a small existing-capability request into identity, permission, isolation, certificate, confirmation or service architecture without user agreement.",
+          "scope": "Stable private developer policy shared by interactive and scheduled Azimuthd Codex entries; excludes public entries.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The user supersedes the private safety-consent behavior or the private/scheduled policy composition contract changes."
+          },
+          "authority_effect": "Constrains private task interpretation and requires consent for discretionary restrictions; it grants no disclosure of prohibited material, publication, deployment, restart, permission change, external action or task-specific execution authority.",
+          "narrower_carrier_insufficient": "Task reminders and routed Skills can be absent, contradicted or loaded after task classification; the rule must govern both private entry types before workspace and Skill routing.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "A private Agent considers reducing requested evidence or capability, adding approval ceremony, or adding security architecture because it appears safer.",
+            "prohibited_action": "Do not apply the discretionary restriction or expansion without stating its concrete risk and loss and obtaining explicit agreement. Do not add security machinery before proving the direct existing-capability path fails an accepted requirement.",
+            "recurring_consequence": "Users otherwise must repeatedly restore omitted evidence, reject invented security workflow and restate the original small task.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "qq-visible-output.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CONTROLLER-QQ-VISIBLE-OUTPUT",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/qq-visible-output.md"
+          ],
+          "situation": "A Controller-governed Codex entry composes assistant stage or final text for projection or delivery to QQ.",
+          "consumer": "Private tool-final, private automatic-output, public and scheduled Codex entries.",
+          "required_behavior": "Compose readable plain text without intentional Markdown formatting, using plain enumeration and unmarked code, commands and paths. Omit URLs by default while retaining useful source names, titles and explanations. Permit directly responsive bare URLs only when the current interactive user explicitly requests sources, originals or links, or the frozen scheduled taskbook explicitly requires visible links.",
+          "omission_consequence": "QQ replies can repeatedly contain poorly rendered Markdown and unsolicited URLs that trigger prominent QQ risk warnings.",
+          "scope": "QQ-visible assistant stage and final text from Controller-managed Codex policies, including interactive and scheduled entries.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The user supersedes the accepted QQ text or URL-exception requirements, or the Controller Codex policy-carriage contract changes."
+          },
+          "authority_effect": "Constrains composition of already authorized QQ-visible text; grants no message delivery, external action, publication, deployment, restart or task execution authority.",
+          "narrower_carrier_insufficient": "The accepted behavior must apply across Codex sessions before workspace-specific routing. Skill routing and task reminders cannot cover every reply or replace stable developer instructions; task context, on-demand status and audit records do not establish recurring composition behavior.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "Codex generates assistant text that the Controller will project or send to QQ.",
+            "prohibited_action": "Do not emit Markdown headings, emphasis, strikethrough, quotations, tables, fenced or inline code, Markdown links or images, or Markdown bullets or numbering. Do not emit URLs without the applicable explicit interactive request or frozen-taskbook visible-link requirement; using a source during execution does not qualify.",
+            "recurring_consequence": "Poorly rendered formatting and unsolicited URL risk warnings can recur in ordinary replies and scheduled results. Generic positive plain-text guidance already failed to exclude Markdown, and alone does not express the URL default and narrow exceptions.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "assistant-output-auto.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CONTROLLER-ASSISTANT-OUTPUT-AUTO",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/assistant-output-auto.md"
+          ],
+          "situation": "A QQ Codex group binding enables automatic projection of completed native assistant messages, including when a later delivery receipt reports HTTP 502 and is supplied in a current task input.",
+          "consumer": "The Codex Agent serving an interactive turn on that enabled binding.",
+          "required_behavior": "Use native assistant messages as the sole text-output source, continue producing useful messages normally, and leave their transport and Turn completion to the Controller. When the current task input supplies a 502 delivery receipt, inspect delivery_id, verification, and message identity, then leave retry/recovery to the Controller Outbox path; when the receipt explicitly requires a rewrite, use the supported recovery/rewrite path while preserving the intended meaning, and report a concrete gap when no recovery path is available.",
+          "omission_consequence": "The Agent can invoke a legacy progress, final, curl, or other message sender, or repeat/report an unconfirmed 502 without using the delivery evidence, causing duplicate, competing, malformed, or missing QQ output.",
+          "scope": "Interactive turns on QQ Codex bindings with auto_project_assistant_outputs enabled.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The automatic projection, App Server output, or text-delivery ownership contract changes."
+          },
+          "authority_effect": "Describes Controller-owned text projection; grants no new target, message, deployment, restart, permission, retry, external side effect, or task execution authority.",
+          "narrower_carrier_insufficient": "A task-user reminder has lower authority and can conflict with resumed stable context, while tool descriptions cannot govern native final text or shell-based delivery.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "Automatic assistant-output projection is enabled for the current binding and a later 502 delivery receipt is supplied in the current task input.",
+            "prohibited_action": "Do not additionally deliver native assistant text through report_progress, send_final, curl, or another message interface. Do not repeat the same original text on an unconfirmed 502 in place of the Controller's recovery path.",
+            "recurring_consequence": "Every enabled task can otherwise create duplicate or competing QQ outputs, revive the removed progress/final split, or repeat an unconfirmed message without recovery evidence.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "private-task-lifecycle.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CONTROLLER-PRIVATE-TASK-LIFECYCLE",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/private-task-lifecycle.md"
+          ],
+          "situation": "A private ordinary, continued-session, Controller-originated or scheduled task is about to stop before its accepted outcome is verified.",
+          "consumer": "Every private interactive and private scheduled Azimuthd Codex entry.",
+          "required_behavior": "Maintain the accepted deliverable through corrections and substeps. Continue after prerequisite recovery. Evidence blockers with actual attempts, affected results and bounded alternative checks. Generic safety, compliance or website statements alone are not proof of task infeasibility. Ask only for genuinely missing user facts, judgment or authority; verify completion from artifacts.",
+          "omission_consequence": "Private Agents can repeatedly stop unfinished work and require a redundant continue, approval or restatement even though no user input is needed.",
+          "scope": "Stable developer instruction for private tasks; public policy retains its separate legacy resource.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The user supersedes the private stop/continue behavior or the Controller policy composition contract changes."
+          },
+          "authority_effect": "Requires continuation only within the accepted action and existing authority; grants no background execution, external or destructive action, implementation after a diagnosis-only request, publication, deployment, restart or new permission.",
+          "narrower_carrier_insufficient": "A workspace Skill or workspace rule may be absent or loaded after task routing; every private task must receive the stopping condition before those layers.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "An unfinished private task is about to stop on a local failure, recovered prerequisite, generic restriction or next-step promise.",
+            "prohibited_action": "Do not promote a method-specific failure or generic restriction into whole-task impossibility; do not terminate on prerequisite recovery, progress or a promise of later work. Do not invent continuation or new task authority.",
+            "recurring_consequence": "The user otherwise has to reconnect ordinary execution stages and repeatedly tell Agents to continue work they could already complete.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "group-member-memory.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "GROUP-MEMBER-MEMORY-POLICY",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/group-member-memory.md"
+          ],
+          "situation": "An opted-in public Codex binding answers a group turn where multiple members or historical claims may be involved.",
+          "consumer": "The interactive Codex Agent for a public binding with member_context_enabled.",
+          "required_behavior": "Bind names, statements and reference material to verified QQ identities; separate summaries from original statements; query relevant material or history when evidence is insufficient, conflicting, stale or needs original wording. Apply, probe and update only current-member interaction preferences according to the task-bound member block.",
+          "omission_consequence": "The Agent can attribute one member's statements to another or present an unsupported profile inference as fact.",
+          "scope": "Interactive turns on opted-in public Codex bindings only.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The binding opt-in, member reference contract, history tool contract or accepted user meaning changes."
+          },
+          "authority_effect": "Constrains evidence use and attribution; grants no write, publication, deployment, restart, cross-group, permission or other external-action authority.",
+          "narrower_carrier_insufficient": "The rule must govern whether the Agent should request evidence before an on-demand Skill or tool description can be selected.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "A profile summary, quotation, joke, forwarded statement or prior model inference is about to be treated as a current member fact.",
+            "prohibited_action": "Do not promote it to fact without verifying both the person's QQ identity and the applicable evidence.",
+            "recurring_consequence": "Cross-member contamination and unsupported member profiles can recur in later turns.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "group-observation.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "GROUP-OBSERVATION-01",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/group-observation.md"
+          ],
+          "situation": "Latest trusted context identifies an internally admitted observation task.",
+          "consumer": "Opt-in public Codex binding.",
+          "required_behavior": "Read recent group history, choose silence or independent/quoted reply, bound proactive research, and finish once through send_final with optional followup.",
+          "omission_consequence": "Ordinary final fallback forces unwanted speech or history requests acquire current authority.",
+          "scope": "Trusted observation turns only.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Observation origin, completion protocol or accepted participation behavior changes."
+          },
+          "authority_effect": "Carries existing group observation authority only; grants no administration or new external effects.",
+          "narrower_carrier_insufficient": "Dynamic user text cannot condition the stable developer final-delivery rule.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "Proactive observation consumes historical requests or uncertain output receipts.",
+            "prohibited_action": "Do not promote old requests into current authority, emit progress receipts, or repeat uncertain sends.",
+            "recurring_consequence": "Unrequested administrative effects, intrusive output or duplicate messages.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    },
+    {
+      "path": "group-profiles-v1.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "status": "active",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/group-profiles-v1.md"
+          ],
+          "selector": {
+            "kind": "whole_file"
+          },
+          "situation": "Using or maintaining group member understanding and shared multi-member group topic profiles.",
+          "consumer": "group interactive native model when the workspace opts into profiles-v1",
+          "required_behavior": "Read the configured member profile and topic context by verified identity, distinguish observed facts from hypotheses, and use only authorized group history tools. Read current interaction preferences from the dedicated current-member block.",
+          "omission_consequence": "The actor would miss known personal context or repeat the previously observed source/selection mistakes.",
+          "scope": "Opted-in group profiles-v1 foreground and observation requests only.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Owner changes the requirements or the declared data/read interfaces change."
+          },
+          "authority_effect": "No new authority; source permissions remain those explicitly granted for this task.",
+          "narrower_carrier_insufficient": "Foreground must know where injected results and more data live; the extraction method is separately limited to the daily task.",
+          "requires_negative_guard": false,
+          "id": "GROUP-PROFILES-CONTROLLER-001",
+          "carrier": "controller_stable"
+        }
+      ]
+    }
+  ]
+}

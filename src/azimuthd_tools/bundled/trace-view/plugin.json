@@ -1,0 +1,14 @@
+{
+  "name": "trace-view",
+  "command": "trace-view",
+  "aliases": [
+    "azimuth-trace-view"
+  ],
+  "access": "private",
+  "category": "Replay a local native session or select recent sessions by channel.",
+  "keywords": [
+    "trace-view",
+    "--help"
+  ],
+  "doc": "PLUGIN.md"
+}

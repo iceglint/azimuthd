@@ -1,0 +1,14 @@
+{
+  "name": "doc-view",
+  "command": "doc-view",
+  "aliases": [
+    "azimuth-doc-view"
+  ],
+  "access": "private",
+  "category": "Read and search Markdown or PDF; PDF requires the docs extra.",
+  "keywords": [
+    "doc-view",
+    "outline"
+  ],
+  "doc": "PLUGIN.md"
+}

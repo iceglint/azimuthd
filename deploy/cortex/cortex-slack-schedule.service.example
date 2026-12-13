@@ -1,0 +1,30 @@
+[Unit]
+Description=Cortex Slack scheduled task admission
+# Admission uses the durable local queue, not the Message HTTP process.
+# Ordering after Message would block minute ticks throughout its normal drain.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azimuthd
+Group=azimuthd
+WorkingDirectory=/var/lib/azimuthd/workspace
+Environment=HOME=/var/lib/azimuthd
+Environment=USER=azimuthd
+Environment=LOGNAME=azimuthd
+Environment=PATH=/opt/azimuthd/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONPATH=/var/lib/azimuthd/runtime-checkout/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=NO_PROXY=localhost,127.0.0.1,::1
+Environment=no_proxy=localhost,127.0.0.1,::1
+ExecStart=/opt/azimuthd/bin/python -m cortex_slack.automation.schedule_service --config /var/lib/azimuthd/config.json --runtime /var/lib/azimuthd/slack-adapter
+TimeoutStopSec=60
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

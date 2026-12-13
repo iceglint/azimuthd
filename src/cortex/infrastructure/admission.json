@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "owner": "deployment operator",
+  "carrier_classes": [
+    "workspace_always_on",
+    "skill_routed",
+    "controller_stable",
+    "trusted_task_context",
+    "status_on_demand",
+    "record_only"
+  ],
+  "documents": [
+    {
+      "path": "context.md",
+      "allowed_carriers": [
+        "trusted_task_context"
+      ],
+      "records": [
+        {
+          "id": "SERVER-INFRASTRUCTURE-CONTEXT",
+          "status": "active",
+          "carrier": "trusted_task_context",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "docs/RELEASE-SPEC.md"
+          ],
+          "situation": "A session uses infrastructure provided by its deployment.",
+          "consumer": "All private host Controller sessions through their IM adapters.",
+          "required_behavior": "Use the deployment catalog within the authorized task scope.",
+          "omission_consequence": "The session may miss available tools.",
+          "scope": "Deployment infrastructure context.",
+          "authority_effect": "No new action authority; existing task, workspace, and service permissions remain applicable.",
+          "narrower_carrier_insufficient": "Catalog context accompanies the task input.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "The operator replaces this infrastructure template."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "owner": "deployment operator",
+  "carrier_classes": [
+    "workspace_always_on",
+    "skill_routed",
+    "controller_stable",
+    "trusted_task_context",
+    "status_on_demand",
+    "record_only"
+  ],
+  "documents": [
+    {
+      "path": "shared-execution-resource-state.md",
+      "allowed_carriers": [
+        "trusted_task_context"
+      ],
+      "records": [
+        {
+          "id": "SHARED-EXECUTION-RESOURCE-CONTEXT-002",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "trusted_task_context",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/shared-execution-resource-state.md"
+          ],
+          "situation": "An owner-selected local QQ or Slack execution session submits a turn or in-flight input.",
+          "consumer": "QQ and Slack executor sessions selected by the shared pool policy allowed_homes.",
+          "required_behavior": "Use freshly sampled own-session and shared-pool facts to choose resource use; release task-created no-longer-needed memory-bearing resources at work completion while retaining required resources and continuity.",
+          "omission_consequence": "Sessions cannot adapt concurrency to real pressure and completed tasks retain unnecessary processes or tool connections.",
+          "scope": "Current task context on owner-selected local QQ and Slack executor sessions; ingress and shared services outside the pool.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Owner changes the shared execution resource scope or end-of-work release requirement,or removes this contextual projection."
+          },
+          "authority_effect": "Facts add no authority; cleanup is limited to the directly requested release of resources created for the current authorized work. Other sessions,shared services,stored user files and operational privileges are not expanded.",
+          "narrower_carrier_insufficient": "Workspace-only or on-demand guidance cannot supply volatile session use,pool pressure and budget at each turn across both transports;record-only does not inform executing sessions.",
+          "requires_negative_guard": false
+        }
+      ]
+    }
+  ]
+}

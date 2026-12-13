@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# 用途：在新建无凭据 Profile 中复跑真实 OpenCode 与本地模型桩的协议补验。
+"""Run with OPENCODE_TEST_EXECUTABLE pointing at the supported native binary."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+from xml.etree import ElementTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests' / 'cortex'))
+from opencode_fixture import MockLLM, NativeServer
+
+
+def verify_installed(root, output, env, version):
+    with tempfile.TemporaryDirectory(prefix='ao-wheel-') as scratch:
+        scratch = Path(scratch)
+        testing = scratch / 'testing'
+        commands = [
+            [sys.executable, '-m', 'venv', '--system-site-packages', str(testing)],
+            [str(testing / 'bin/python'), '-m', 'pip', 'install', '--no-deps', '--ignore-installed',
+             str(output / f'dist/azimuthd-{version}-py3-none-any.whl')],
+        ]
+        for command in commands:
+            code = subprocess.call(command, cwd=scratch, env=env)
+            if code:
+                return code
+        for name in ('test_opencode_harness.py', 'opencode_fixture.py', 'test_task_mcp.py'):
+            shutil.copyfile(root / 'tests/cortex' / name, scratch / name)
+        (scratch / 'pytest.ini').write_text('[pytest]\nasyncio_mode = auto\n')
+        python = str(testing / 'bin/python')
+        code = subprocess.call([python, '-I', '-c',
+            'from pathlib import Path; import cortex,cortex.task_mcp; '
+            'from cortex import __version__; from cortex.harness_registry import get; '
+            'assert __version__ == "' + version + '"; '
+            'assert Path(cortex.__file__).is_relative_to(Path(__import__("sys").prefix)); '
+            'assert get("opencode"); print(cortex.__file__); print(cortex.task_mcp.__file__)'], cwd=scratch, env=env)
+        if code:
+            return code
+        code = subprocess.call([python, '-m', 'pytest', '-ra', '--tb=short',
+            '-c', str(scratch / 'pytest.ini'),
+            '--junitxml=' + str(output / 'installed.xml'),
+            'test_opencode_harness.py::test_dynamic_task_mcp_reaches_current_lease',
+            'test_opencode_harness.py::test_model_command_to_native_reply'], cwd=scratch, env=env)
+        cases = ElementTree.parse(output / 'installed.xml').findall('.//testcase')
+        return code or int(len(cases) != 2 or any(case.find('skipped') is not None for case in cases))
+
+
+def verify(output, suite):
+    root = Path(__file__).resolve().parents[1]
+    env = {**os.environ, 'OPENCODE_TEST_EVIDENCE': str(output / 'native-evidence')}
+    version = tomllib.loads((root / 'pyproject.toml').read_text())['project']['version']
+    groups = {
+        'native': ['test_opencode_preflight.py', 'test_opencode_harness.py', 'test_opencode_ux.py'],
+        'ux': ['test_opencode_preflight.py', 'test_opencode_harness.py', 'test_opencode_ux.py', 'test_opencode_activity.py',
+            'test_harness_conformance.py', 'test_tool_semantics.py',
+            'test_slack_shell_activity.py', 'test_r003_activity.py', 'test_r003_activity_delivery.py',
+            'test_prompts.py', 'test_shared_owner_guidance.py', 'test_tool_and_experience_reuse.py',
+            'test_qq_commentary_final.py', 'test_migration.py'],
+        'regression': ['test_opencode_models.py', 'test_harness_conformance.py',
+            'test_model_aliases.py', 'test_session_model_cli.py', 'test_slack_host_model_controls.py',
+            'test_self_help.py', 'test_custom_provider.py', 'test_provider_route_domains.py',
+            'test_release_audit.py', 'test_public_snapshot.py', 'test_bundled_cli_and_presets.py',
+            'test_stage3a_boundaries.py', 'test_provider_recovery.py',
+            'test_task_mcp_startup.py', 'test_thread_source_bindings.py',
+            'test_dynamic_source_model_binding.py', 'test_native_qq_admission.py',
+            'test_qq_context_mode.py',
+            'test_qq_external_display_and_workgroup.py', 'test_qq_dsh_routing.py'],
+    }
+    stages = []
+    for name, files in groups.items():
+        if suite == name or (suite == 'all' and name != 'native'):
+            stages.append((name, [sys.executable, '-m', 'pytest', '-ra', '--tb=short',
+                '--junitxml=' + str(output / (name + '.xml')),
+                *('tests/cortex/' + file for file in files)]))
+    if suite in ('all', 'release'):
+        stages.extend([
+            ('build', [sys.executable, '-m', 'build', '--no-isolation', '--outdir', str(output / 'dist')]),
+            ('release-audit', [sys.executable, 'scripts/release_audit.py',
+                '--wheel', str(output / f'dist/azimuthd-{version}-py3-none-any.whl'),
+                '--sdist', str(output / f'dist/azimuthd-{version}.tar.gz')]),
+        ])
+    if suite in ('all', 'release', 'installed'):
+        stages.append(('installed', None))
+    report = []
+    code = 0
+    for name, command in stages:
+        started = time.monotonic()
+        print('Running', name, flush=True)
+        # DSH's workspace-write bridge uses a Unix socket under pytest's
+        # workspace. Keep its path below the OS socket address limit.
+        if name == 'installed':
+            code = verify_installed(root, output, env, version)
+        else:
+            with tempfile.TemporaryDirectory(prefix='ao-') as test_root:
+                if name in groups:
+                    command = [*command, '--basetemp=' + test_root]
+                code = subprocess.call(command, cwd=root, env=env)
+                if code and name in groups:
+                    for log in Path(test_root).rglob('opencode.log'):
+                        target = output / 'diagnostics' / log.relative_to(test_root)
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(log, target)
+        report.append({'stage': name, 'command': command, 'exit_code': code,
+                       'seconds': round(time.monotonic() - started, 3)})
+        (output / 'stages.json').write_text(json.dumps(report, indent=2) + '\n')
+        if code:
+            break
+    (output / 'exit-code').write_text(str(code) + '\n')
+    return code
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--suite', choices=('inspect', 'native', 'ux', 'regression', 'release', 'installed', 'all'), default='inspect',
+                        help='Run protocol inspection or native/ux/regression/release verification; ux covers activity and receipts; regression includes Slack/QQ bindings.')
+    args = parser.parse_args()
+    if args.suite != 'regression' and not os.environ.get('OPENCODE_TEST_EXECUTABLE'):
+        parser.error('OPENCODE_TEST_EXECUTABLE is required for native and installed verification.')
+    args.output.mkdir(parents=True, exist_ok=True)
+    if args.suite != 'inspect':
+        return verify(args.output.resolve(), args.suite)
+    with MockLLM() as mock, NativeServer(args.output, mock.config()) as server:
+        result = {}
+        for path in ('provider', 'provider?available=true', 'model', 'model?available=true', 'config', 'permission', 'doc', 'openapi.json'):
+            try:
+                result[path] = server.call('GET', path)
+            except Exception as exc:
+                result[path] = type(exc).__name__
+        session = server.create()
+        msg = server.prompt(session)
+        result['messages'] = server.wait(session, msg)
+        result['provider_after'] = server.call('GET', 'provider')
+        result['model_after'] = server.call('GET', 'model')
+        result['requests'] = mock.requests
+        (args.output / 'inspection.json').write_text(json.dumps(result, indent=2))
+        print(json.dumps({k: (list(v) if isinstance(v, dict) else v) for k, v in result.items() if k != 'requests'}))
+        print('LLM requests', len(mock.requests))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

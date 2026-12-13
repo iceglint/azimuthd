@@ -1,0 +1,26 @@
+[Unit]
+Description=Cortex stable Slack source listener (durable pending input queue)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=azimuthd
+Group=azimuthd
+WorkingDirectory=/var/lib/azimuthd
+Environment=HOME=/var/lib/azimuthd
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=NO_PROXY=localhost,127.0.0.1,::1
+Environment=no_proxy=localhost,127.0.0.1,::1
+ExecStart=/opt/azimuthd/bin/python -m cortex_input.daemon slack --config /var/lib/azimuthd/config.json
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=60
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

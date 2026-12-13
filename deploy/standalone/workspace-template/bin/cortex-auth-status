@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+# 用途：只读检查本机 DSH/Codex/AGY 凭据就绪状态、待完成登录会话、频道默认模型与管理员列表（零密钥明文输出）
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+
+for cand in (
+    Path(__file__).resolve().parents[4] / 'src',
+):
+    if (cand / 'cortex').is_dir() and str(cand) not in sys.path:
+        sys.path.insert(0, str(cand))
+
+
+def _load_json(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _has_env_key(path: Path, key_name: str) -> bool:
+    if os.environ.get(key_name, '').strip():
+        return True
+    if not path.is_file():
+        return False
+    try:
+        for raw in path.read_text(encoding='utf-8').splitlines():
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            if line.startswith('export '):
+                line = line[7:].strip()
+            k, sep, v = line.partition('=')
+            if sep and k.strip() == key_name:
+                val = v.strip().strip('\'"').strip()
+                return bool(val)
+    except OSError:
+        return False
+    return False
+
+
+def _valid_agy_token(path: Path) -> bool:
+    data = _load_json(path)
+    return bool(data.get('token'))
+
+
+def _valid_codex_auth(path: Path) -> bool:
+    data = _load_json(path)
+    tokens = data.get('tokens')
+    return bool(data.get('OPENAI_API_KEY') or (isinstance(tokens, dict) and tokens.get('access_token')))
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def inspect_status(config_path: Path) -> dict:
+    from cortex.paths import (
+        resolve_agy_cli_dir,
+        resolve_agy_executable,
+        resolve_codex_executable,
+        resolve_codex_home,
+        resolve_core_db,
+        resolve_deepseek_api_key_file,
+        resolve_dsh_executable,
+        resolve_state_dir,
+    )
+
+    root_cfg = _load_json(config_path)
+    slack_provider = (root_cfg.get('providers') or {}).get('slack') or {}
+    slack_cfg_path = Path(slack_provider.get('config_file') or slack_provider.get('legacy_config') or '/srv/cortex/slack-adapter/config.json')
+    slack_cfg = _load_json(slack_cfg_path)
+    merged = {**root_cfg, **slack_cfg}
+
+    dsh_exec = Path(resolve_dsh_executable(merged))
+    ds_key_file = resolve_deepseek_api_key_file(merged)
+    dsh_ready = _has_env_key(ds_key_file, 'DEEPSEEK_API_KEY') and os.access(dsh_exec, os.X_OK)
+
+    codex_exec = Path(resolve_codex_executable(merged))
+    codex_auth = resolve_codex_home(merged) / 'auth.json'
+    codex_cli_ok = False
+    if os.access(codex_exec, os.X_OK) and codex_auth.is_file():
+        try:
+            res = subprocess.run(
+                [str(codex_exec), 'login', 'status'],
+                env={**os.environ, 'CODEX_HOME': str(codex_auth.parent)},
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=6,
+            )
+            codex_cli_ok = res.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            codex_cli_ok = _valid_codex_auth(codex_auth)
+
+    agy_exec = Path(resolve_agy_executable(merged))
+    agy_token = resolve_agy_cli_dir(merged) / 'antigravity-oauth-token'
+    agy_ok = os.access(agy_exec, os.X_OK) and _valid_agy_token(agy_token)
+
+    state_dir = resolve_state_dir(merged)
+    staging_dir = state_dir / 'login-staging'
+    pending_logins = []
+    now = time.time()
+    if staging_dir.is_dir():
+        for entry in sorted(staging_dir.iterdir()):
+            if not entry.is_dir():
+                continue
+            owner = _load_json(entry / 'owner.json')
+            pid = owner.get('pid') if isinstance(owner.get('pid'), int) else None
+            provider = entry.name.split('-', 1)[0]
+            try:
+                age = round(max(0.0, now - entry.stat().st_mtime), 1)
+            except OSError:
+                age = None
+            pending_logins.append({
+                'provider': provider,
+                'stage_name': entry.name,
+                'pid': pid,
+                'process_alive': _pid_alive(pid) if pid else False,
+                'age_seconds': age,
+            })
+
+    db_path = resolve_core_db(merged)
+    channel_defaults = []
+    if db_path.is_file():
+        try:
+            with closing(sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+                db.row_factory = sqlite3.Row
+                for row in db.execute('SELECT platform, channel, choice FROM model_defaults ORDER BY platform, channel'):
+                    channel_defaults.append({
+                        'platform': row['platform'],
+                        'channel': row['channel'],
+                        'choice': json.loads(row['choice']) if row['choice'] else None,
+                    })
+        except (OSError, sqlite3.Error, ValueError):
+            pass
+
+    avail_data = _load_json(state_dir / 'provider-availability.json')
+    active_cooldowns = {}
+    for name, item in (avail_data.get('providers') or {}).items():
+        if isinstance(item, dict) and float(item.get('until') or 0.0) > now:
+            active_cooldowns[name] = {
+                'code': item.get('code'),
+                'remaining_seconds': round(float(item['until']) - now, 1),
+            }
+
+    owners = list(dict.fromkeys(
+        [str(x) for x in ([merged.get('owner_user_id')] + list(merged.get('owner_user_ids') or [])) if x]
+    ))
+
+    return {
+        'backends': {
+            'dsh': {
+                'ready': dsh_ready,
+                'api_key_configured': _has_env_key(ds_key_file, 'DEEPSEEK_API_KEY'),
+                'executable_exists': os.access(dsh_exec, os.X_OK),
+                'key_file': str(ds_key_file),
+                'models': ['deepseek-flash', 'deepseek-v4-pro'],
+            },
+            'codex': {
+                'logged_in': codex_cli_ok or _valid_codex_auth(codex_auth),
+                'executable_exists': os.access(codex_exec, os.X_OK),
+                'credential_file_exists': codex_auth.is_file(),
+                'login_command': '!login codex',
+            },
+            'agy': {
+                'logged_in': agy_ok,
+                'executable_exists': os.access(agy_exec, os.X_OK),
+                'credential_file_exists': agy_token.is_file(),
+                'login_command': '!login agy',
+            },
+        },
+        'pending_login_sessions': pending_logins,
+        'slack_routing': {
+            'team_id': merged.get('team_id'),
+            'default_channel': merged.get('channel_id'),
+            'preferred_harness': merged.get('preferred_harness') or ('dsh' if str(merged.get('model') or '').startswith('deepseek-') else 'codex'),
+            'default_model': merged.get('model'),
+            'configured_owner_user_ids': owners,
+            'allow_member_model_switch': bool(merged.get('allow_member_model_switch', False)),
+        },
+        'channel_model_defaults': channel_defaults,
+        'active_provider_cooldowns': active_cooldowns,
+    }
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description='只读检查本机 DSH/Codex/AGY 凭据就绪状态、待完成登录会话与频道默认模型')
+    from cortex.paths import resolve_cortex_config_path
+    p.add_argument('--config', default=str(resolve_cortex_config_path()), help='Cortex 主配置文件路径')
+    args = p.parse_args()
+    print(json.dumps(inspect_status(Path(args.config)), ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

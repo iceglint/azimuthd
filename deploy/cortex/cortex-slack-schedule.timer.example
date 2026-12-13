@@ -1,0 +1,10 @@
+[Unit]
+Description=Admit owner-configured Slack schedules through Cortex
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+Unit=cortex-slack-schedule.service
+
+[Install]
+WantedBy=timers.target

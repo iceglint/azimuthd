@@ -1,0 +1,13 @@
+flowchart LR
+    IM["QQ · OneBot v11<br/>Slack · Socket Mode<br/>Local CLI"]
+    subgraph AZ["Azimuthd · persistent control plane"]
+        IN["SQLite Inbox<br/>Committed queue"]
+        RT["Route by conversation<br/>Layered bwrap sandbox on supported Linux routes"]
+        OUT["SQLite Outbox<br/>Receipt per reply part"]
+        IN --> RT
+    end
+    H["Existing harnesses<br/>Codex · Claude Code · DSH · AGY"]
+    IM -->|Work in| IN
+    RT -->|Run| H
+    H -->|Output| OUT
+    OUT -->|Reply to source conversation| IM

@@ -1,0 +1,16 @@
+{
+  "name": "reading-reuse",
+  "command": "azimuth-reading-reuse",
+  "access": "private",
+  "category": "Local document reading",
+  "keywords": ["completed reading", "document notes", "arXiv", "SQLite", "FTS5"],
+  "doc": "PLUGIN.md",
+  "operations": {
+    "find": {"subcommand": "find", "access": "private", "summary": "Search completed reading and note summaries."},
+    "check": {"subcommand": "check", "access": "private", "summary": "Compare the current file or source revision with the reading record."},
+    "remember": {"subcommand": "remember", "access": "private", "summary": "Record completed reading, coverage, notes and links."},
+    "show": {"subcommand": "show", "access": "private", "summary": "Show a record and optionally read its linked note."},
+    "forget": {"subcommand": "forget", "access": "private", "summary": "Remove a record without removing its source or note."},
+    "stats": {"subcommand": "stats", "access": "private", "summary": "Count records and tracked files in this workspace."}
+  }
+}

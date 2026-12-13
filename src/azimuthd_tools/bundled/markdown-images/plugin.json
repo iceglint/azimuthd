@@ -1,0 +1,15 @@
+{
+  "name": "markdown-images",
+  "command": "md-render",
+  "aliases": ["azimuth-md-render"],
+  "access": "public",
+  "operations": {
+    "health": {"subcommand": "health", "access": "public", "summary": "Check the configured Markdown render service."},
+    "render": {"subcommand": "render", "access": "public", "summary": "Render Markdown to ordered PNG pages."},
+    "send": {"subcommand": "send", "access": "scoped", "summary": "Render, send as the current task, and confirm each page."}
+  },
+  "allowed_controllers": ["local"],
+  "category": "Render Markdown, math and Mermaid to PNG through a configured service.",
+  "keywords": ["markdown", "katex", "mermaid", "render"],
+  "doc": "PLUGIN.md"
+}

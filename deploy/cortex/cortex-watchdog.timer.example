@@ -1,0 +1,11 @@
+[Unit]
+Description=Observe Cortex health and promote or recover its known-good generation
+
+[Timer]
+OnActiveSec={interval}s
+OnUnitInactiveSec={interval}s
+AccuracySec=1s
+Unit=cortex-watchdog.service
+
+[Install]
+WantedBy=timers.target

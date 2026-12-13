@@ -1,0 +1,13 @@
+{
+  "name": "independent-review",
+  "command": "azimuth-independent-review",
+  "access": "private",
+  "category": "Agent collaboration",
+  "keywords": ["independent review", "single round", "pre-commit", "frontier", "Task API"],
+  "doc": "PLUGIN.md",
+  "operations": {
+    "dispatch": {"subcommand": "dispatch", "access": "private", "summary": "Preview or send one review per originating session and stage."},
+    "status": {"subcommand": "status", "access": "private", "summary": "Read the local review slot and Task API admission receipt."},
+    "reply-back": {"subcommand": "reply-back", "access": "private", "summary": "Return a verdict to the original conversation."}
+  }
+}

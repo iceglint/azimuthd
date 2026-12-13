@@ -1,0 +1,1 @@
+Use the tools and service documentation listed for this deployment. Read a tool's contract before using it. A catalog entry describes availability, not permission; follow the scope of the current task.

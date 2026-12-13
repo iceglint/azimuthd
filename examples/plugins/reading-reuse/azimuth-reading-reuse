@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""A workspace-scoped catalog of completed reading, using only the stdlib."""
+import argparse
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+from urllib.parse import urlsplit
+
+ARXIV = re.compile(r"(?P<id>\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})(?P<version>v\d+)?", re.I)
+
+
+def arxiv(value):
+    value = value.strip()
+    if value.lower().startswith("arxiv:"):
+        value = value[6:]
+    elif "://" in value:
+        url = urlsplit(value)
+        if (url.hostname or "").lower() not in {"arxiv.org", "www.arxiv.org", "export.arxiv.org"}:
+            return None
+        prefix, _, bare = url.path.strip("/").partition("/")
+        if prefix not in {"abs", "pdf", "html"}:
+            return None
+        value = bare.removesuffix(".pdf")
+    return ARXIV.fullmatch(value)
+
+
+def workspace_path(root, value, *, must_exist=True):
+    path = Path(value)
+    if ".." in path.parts:
+        raise ValueError(f"parent traversal is not allowed: {value}")
+    path = (root / path).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError(f"path leaves the workspace: {value}")
+    if must_exist and not path.is_file():
+        raise ValueError(f"not a regular workspace file: {value}")
+    return path
+
+
+def database(args, root):
+    value = args.db or os.environ.get("AZIMUTHD_READING_REUSE_DB")
+    if value:
+        path = Path(value).expanduser()
+        return (path if path.is_absolute() else workspace_path(root, path, must_exist=False)).resolve()
+    if data := os.environ.get("CORTEX_DATA_DIR"):
+        return (Path(data).expanduser() / "plugins/reading-reuse/catalog.sqlite3").resolve()
+    return workspace_path(root, ".cortex/reading-reuse.sqlite3", must_exist=False)
+
+
+def subject(args, root):
+    if args.file:
+        path = workspace_path(root, args.file, must_exist=args.action != "find")
+        return "file", path.relative_to(root).as_posix(), path
+    if args.arxiv or args.source:
+        value = args.arxiv or args.source
+        match = arxiv(value)
+        if match:
+            return "source", "arxiv:" + match["id"].lower(), match["version"]
+        if args.arxiv:
+            raise ValueError("expected an arXiv ID or arxiv.org paper URL")
+        if not value.strip():
+            raise ValueError("source must not be empty")
+        return "source", value.strip(), None
+    return None
+
+
+def revision(args, item):
+    kind, _, version = item
+    if args.revision:
+        return args.revision
+    if kind == "file":
+        if args.mtime:
+            stat = version.stat()
+            return f"mtime:{stat.st_mtime_ns}:{stat.st_size}"
+        with version.open("rb") as source:
+            return "sha256:" + hashlib.file_digest(source, "sha256").hexdigest()
+    return version or None
+
+
+def schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS records (
+        id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, kind TEXT NOT NULL,
+        source TEXT NOT NULL, revision TEXT, scope TEXT NOT NULL, notes TEXT NOT NULL,
+        note_path TEXT, links TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(workspace, kind, source))""")
+    db.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
+        source, scope, notes, note_path, links, tokenize='unicode61')""")
+
+
+def entry(row):
+    result = dict(row)
+    del result["workspace"]
+    result["links"] = json.loads(result["links"])
+    return result
+
+
+def run(args, root, path):
+    action = args.action
+    item = subject(args, root) if action in {"find", "remember", "check"} else None
+    query = args.query if action == "find" else None
+    if query is not None and item is not None:
+        raise ValueError("use a search query or a file/source selector, not both")
+    if args.action == "remember":
+        path.parent.mkdir(parents=True, exist_ok=True)
+    elif not path.is_file():
+        return {"stats": {"records": 0, "files": 0}, "find": [], "check": {"state": "not_found"},
+                "show": None, "forget": {"removed": False}}[action]
+
+    mode = {"remember": "rwc", "forget": "rw"}.get(action, "ro")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True)) as db, db:
+        db.row_factory = sqlite3.Row
+        base = "SELECT * FROM records WHERE workspace=?"
+        key = (str(root),)
+        # Take the write lock before the first read/write in each mutation.
+        if action in {"remember", "forget"}:
+            db.execute("BEGIN IMMEDIATE")
+        if action == "remember":
+            schema(db)
+            kind, source, _ = item
+            note = (workspace_path(root, args.note_path).relative_to(root).as_posix()
+                    if args.note_path else None)
+            current = revision(args, item)
+            db.execute("""INSERT INTO records(workspace, kind, source, revision, scope, notes, note_path, links)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace, kind, source) DO UPDATE SET
+                revision=excluded.revision, scope=excluded.scope, notes=excluded.notes,
+                note_path=excluded.note_path, links=excluded.links, updated=CURRENT_TIMESTAMP""",
+                (*key, kind, source, current, args.scope, args.notes, note, json.dumps(args.link, ensure_ascii=False)))
+            row = db.execute(base + " AND kind=? AND source=?", (*key, kind, source)).fetchone()
+            db.execute("DELETE FROM search WHERE rowid=?", (row["id"],))
+            db.execute("INSERT INTO search(rowid, source, scope, notes, note_path, links) VALUES(?,?,?,?,?,?)",
+                       tuple(row[k] for k in ("id", "source", "scope", "notes", "note_path", "links")))
+            return entry(row)
+        if action == "find":
+            if item:
+                base += " AND kind=? AND source=?"
+                key += item[:2]
+            elif query and query.strip():
+                words = re.findall(r"[^\W_]+", query)
+                if words:
+                    # Quote every term: user search text is not FTS query syntax.
+                    fts = " AND ".join(f'"{word}"' for word in words)
+                    base += " AND (id IN (SELECT rowid FROM search WHERE search MATCH ?) OR "
+                    key += (fts,)
+                else:
+                    base += " AND ("
+                base += """instr(lower(source || ' ' || scope || ' ' || notes || ' ' ||
+                                   coalesce(note_path, '') || ' ' || links), lower(?)) > 0)"""
+                key += (query.strip(),)
+            return [entry(row) for row in db.execute(base + " ORDER BY updated DESC, id DESC LIMIT ?",
+                                                     (*key, args.limit))]
+        if action == "check":
+            row = db.execute(base + " AND kind=? AND source=?", (*key, *item[:2])).fetchone()
+            if row is None:
+                return {"state": "not_found"}
+            now = revision(args, item)
+            state = "unversioned" if now is None else "match" if now == row["revision"] else "mismatch"
+            return {"state": state, "current_revision": now, "record": entry(row)}
+        if action == "stats":
+            row = db.execute("SELECT count(*), count(CASE WHEN kind='file' THEN 1 END) "
+                             "FROM records WHERE workspace=?", key).fetchone()
+            return dict(zip(("records", "files"), row))
+        row = db.execute(base + " AND id=?", (*key, args.id)).fetchone()
+        if action == "forget":
+            if row:
+                db.execute("DELETE FROM search WHERE rowid=?", (args.id,))
+                db.execute("DELETE FROM records WHERE id=?", (args.id,))
+            return {"removed": row is not None}
+        if row:
+            result = entry(row)
+            if args.read_note and row["note_path"]:
+                result["note"] = workspace_path(root, row["note_path"]).read_text(encoding="utf-8")
+            return result
+        return None
+
+
+def positive(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return number
+
+
+def parser():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--workspace", type=Path, default=argparse.SUPPRESS, help="workspace root (default: current directory)")
+    common.add_argument("--db", default=argparse.SUPPRESS, help="catalog override")
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    cli = argparse.ArgumentParser(description=__doc__, parents=[common])
+    sub = cli.add_subparsers(dest="action", required=True)
+    for verb, help_text in [
+        ("find", "search records"), ("check", "compare versions"), ("remember", "save completed reading"),
+        ("show", "show a record"), ("forget", "remove a record"), ("stats", "count workspace records"),
+    ]:
+        p = sub.add_parser(verb, parents=[common], help=help_text)
+        if verb in {"find", "remember", "check"}:
+            selectors = p.add_mutually_exclusive_group(required=verb != "find")
+            selectors.add_argument("--file")
+            selectors.add_argument("--source")
+            selectors.add_argument("--arxiv")
+        if verb in {"remember", "check"}:
+            versions = p.add_mutually_exclusive_group()
+            versions.add_argument("--revision")
+            versions.add_argument("--mtime", action="store_true", help="track file size and mtime instead of SHA-256")
+        if verb == "remember":
+            p.add_argument("--scope", required=True, help="which sections or portions were read")
+            p.add_argument("--notes", default="", help="summary or conclusions")
+            p.add_argument("--note-path", help="path to a UTF-8 workspace note")
+            p.add_argument("--link", action="append", default=[], help="related reference (repeatable)")
+        elif verb == "find":
+            p.add_argument("query", nargs="?")
+            p.add_argument("--limit", type=positive, default=20)
+        elif verb in {"show", "forget"}:
+            p.add_argument("id", type=positive)
+            if verb == "show":
+                p.add_argument("--read-note", action="store_true")
+    return cli
+
+
+def main():
+    cli = parser()
+    args = cli.parse_args(namespace=argparse.Namespace(workspace=Path.cwd(), db=None, json=False))
+    try:
+        os.umask(0o077)
+        root = args.workspace.expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError("workspace must be a directory")
+        if getattr(args, "mtime", False) and not args.file:
+            raise ValueError("--mtime requires --file")
+        if args.action == "remember" and not args.scope.strip():
+            raise ValueError("--scope must describe the completed reading")
+        path = database(args, root)
+        result = run(args, root, path)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        if "no such module: fts5" in str(exc):
+            cli.exit(2, "error: use a Python build whose SQLite includes FTS5\n")
+        cli.exit(2, f"error: {exc}\n")
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        rows = result if isinstance(result, list) else [result]
+        for row in rows:
+            if row is not None:
+                print(" | ".join(f"{key}={value}" for key, value in row.items() if value not in ("", None, [])))
+        if not any(row is not None for row in rows):
+            print("No matching records.")
+
+
+if __name__ == "__main__":
+    main()

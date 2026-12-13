@@ -1,0 +1,7 @@
+{$DSH_WEB_DOMAIN} {
+    # Discard access logs, including the initial authenticated URL's query.
+    log {
+        output discard
+    }
+    reverse_proxy 127.0.0.1:3080
+}

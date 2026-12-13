@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private vulnerability report / 私密漏洞报告
+    url: https://github.com/iceglint/azimuthd/security/advisories/new
+    about: Report vulnerabilities privately; do not open a public issue. / 请私下报告漏洞，不要公开提交 Issue。
+  - name: Security policy / 安全政策
+    url: https://github.com/iceglint/azimuthd/blob/main/SECURITY.md
+    about: Read the reporting policy and fallback instructions. / 查看报告政策及私密表单不可用时的处理方式。

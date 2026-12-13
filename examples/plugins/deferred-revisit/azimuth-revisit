@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Plan a bounded revisit in a new Azimuthd work thread."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import sqlite3
+import stat
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import uuid4
+
+
+DEFAULT_API = "http://127.0.0.1:18184"
+WAKEUPS = "/cortex/v1/wakeups"
+CLOSED = {"done", "cancelled"}
+
+
+class RevisitError(Exception):
+    def __init__(self, code, detail=None, *, status=None):
+        super().__init__(detail or code)
+        self.code, self.status = code, status
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def api(args, method, path, body=None):
+    base = (os.environ.get("CORTEX_API_BASE_URL") or os.environ.get("CORTEX_API_URL") or DEFAULT_API).rstrip("/")
+    if args.api_url and args.api_url.rstrip("/") != base:
+        raise RevisitError("api_base_mismatch", "Use the host-configured Task API base.")
+    token = args.token or os.environ.get("CORTEX_TASK_TOKEN")
+    if not token:
+        raise RevisitError("task_lease_required", "Run in an active task shell or supply --token.")
+    req = Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                  headers={"X-Cortex-Task": token, "Content-Type": "application/json"})
+    try:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=10) as response:
+            result = json.load(response)
+            if isinstance(result, dict):
+                return result
+            raise RevisitError("invalid_task_api_receipt")
+    except HTTPError as exc:
+        with exc:
+            try:
+                detail = json.load(exc).get("detail")
+            except (ValueError, AttributeError):
+                detail = None
+        code = detail.get("code") if isinstance(detail, dict) else None
+        raise RevisitError(code or "task_api_error", f"Task API HTTP {exc.code}: {code or 'request failed'}",
+                           status=exc.code) from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise RevisitError("task_api_outcome_unknown", "Retry the same command to reconcile the saved request.") from None
+
+
+def checked_path(root, raw, *, exists=True):
+    raw = str(raw)
+    path = root / raw
+    if any(ch in raw for ch in "\r\n\0") or ".." in path.parts or not path.is_relative_to(root):
+        raise RevisitError("doc_outside_workspace")
+    path = path.resolve()
+    if not path.is_relative_to(root):
+        raise RevisitError("doc_outside_workspace")
+    if exists and (not path.is_file() or not os.access(path, os.R_OK)):
+        raise RevisitError("doc_not_readable")
+    return path
+
+
+def write_doc(path, content):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        with path.open("x", encoding="utf-8") as out:
+            out.write(content)
+    except FileExistsError:
+        if path.read_text(encoding="utf-8") != content:
+            raise RevisitError("doc_already_exists", "Use --doc to bind your existing document.")
+
+
+def timing(args):
+    # The Task API owns duration and ISO validation. Retain the original
+    # expression in the operation so a transport retry cannot reset a timer.
+    return {"delay_seconds": args.delay} if args.delay is not None else {"due_at": args.at}
+
+
+def channel(raw, session):
+    platform, sep, name = raw.partition(":")
+    if not sep:
+        name = platform
+        platform = (session or "").split(":", 1)[0]
+    if platform not in {"slack", "qq"} or not name:
+        raise RevisitError("invalid_channel", "Use slack:ID or qq:ID if the current platform is unknown.")
+    return {"platform": platform, "channel": name}
+
+
+def schedule(args, root, session):
+    if not args.title.strip() or args.max_rounds < 1:
+        raise RevisitError("invalid_schedule", "Provide a title and a positive --max-rounds.")
+    if not args.doc and not (args.goal or "").strip():
+        raise RevisitError("doc_or_goal_required")
+    if args.key and args.key.startswith("auto:") and len(args.key) == 37 and all(
+            ch in "0123456789abcdef" for ch in args.key[5:]):
+        identity = args.key[5:]
+    else:
+        identity = uuid4().hex if args.key is None else sha256(args.key.encode()).hexdigest()[:24]
+    doc = checked_path(root, args.doc or f".cortex/revisits/{identity}.md", exists=bool(args.doc))
+    content = None
+    if not args.doc:
+        content = f"# {args.title}\n\n## Goal\n{args.goal}\n"
+        if args.criteria:
+            content += f"\n## Acceptance criteria\n{args.criteria}\n"
+        if args.artifact:
+            content += f"\n## Artifacts\n{args.artifact}\n"
+    record = {"id": identity, "title": args.title, "doc": str(doc), "round": 1,
+              "max_rounds": args.max_rounds, "history": [], "state": "scheduled",
+              "options": {k: getattr(args, k) for k in ("model", "harness") if getattr(args, k) is not None},
+              "cancel_on_user_turn": args.cancel_on_user_turn}
+    if args.channel:
+        record["options"]["target"] = channel(args.channel, session)
+    return record, content
+
+
+def arm_payload(record, when, operation_id, root):
+    return {"kind": "timer", "request_key": f"revisit:{record['id']}:{record['round']}",
+            "idempotency_token": operation_id, "replace": False,
+            "spec": {**record["options"], **when, "destination": "new_thread",
+                     "same_workspace": True, "workspace": str(root),
+                     "title": record["title"], "brief_path": record["doc"],
+                     "cancel_on_user_turn": record["cancel_on_user_turn"],
+                     "message": (f"Read the delivered startup document snapshot and work through the goal and acceptance criteria. "
+                                 f"Revisit {record['id']}, round {record['round']}/{record['max_rounds']}. "
+                                 f"Inspect with azimuth-revisit show {record['id']} --with-doc; "
+                                 "record the outcome with done, or use defer if another round is needed.")}}
+
+
+
+def current_wakeup(args, record):
+    wakeup_id = record.get("wakeup_id")
+    query = "?" + urlencode({"wakeup_id": wakeup_id}) if wakeup_id else ""
+    return api(args, "GET", WAKEUPS + query)
+
+
+def matches_wakeup(record, receipt):
+    if not receipt:
+        return False
+    if wakeup_id := record.get("wakeup_id"):
+        return wakeup_id == receipt.get("wakeup_id")
+    return (record.get("wakeup_key") == receipt.get("request_key")
+            and record.get("wakeup_session") in (receipt.get("origin_session"), receipt.get("session_id")))
+
+
+def cancel_timer(args, record):
+    key = record.get("wakeup_id") or record["wakeup_key"]
+    query = "?" + urlencode({"session_id": record["wakeup_session"]})
+    api(args, "DELETE", f"{WAKEUPS}/{quote(key, safe='')}{query}")
+
+
+def read_local_doc(root, raw):
+    # The ledger path was pinned at admission. Do not resolve it again:
+    # following a replacement link would change the file being read.
+    path = Path(raw)
+    if not path.is_relative_to(root) or '..' in path.parts or path == root:
+        raise RevisitError("doc_outside_workspace")
+    dirs = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        fd = os.open("/", dirs)
+        try:
+            for name in (*root.parts[1:], *path.relative_to(root).parts[:-1]):
+                child = os.open(name, dirs, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            file = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            with os.fdopen(file, encoding="utf-8") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise RevisitError("doc_not_readable")
+                return stream.read()
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise RevisitError("doc_not_readable") from exc
+
+
+def save(db, root, record):
+    db.execute("INSERT OR REPLACE INTO visits VALUES(?,?,?)", (str(root), record["id"], json.dumps(record)))
+
+
+def load(db, root, identity):
+    row = db.execute("SELECT data FROM visits WHERE workspace=? AND id=?", (str(root), identity)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def reserve(args, db, root, session, prepared):
+    """Journal the intent before the first network write."""
+    db.execute("BEGIN IMMEDIATE")
+    if args.action == "schedule":
+        draft, content = prepared
+        record = load(db, root, draft["id"])
+        when = timing(args)
+        payload = arm_payload(draft, when, uuid4().hex, root)
+        signature = {"spec": payload["spec"], "max_rounds": draft["max_rounds"], "generated_doc": content}
+        if record is not None:
+            if record["schedule"] != signature:
+                raise RevisitError("request_key_conflict", "Use --key for one schedule only; use defer to reschedule.")
+            if "pending" not in record or record["pending"]["action"] != args.action:
+                return record
+        else:
+            if content is not None:
+                write_doc(checked_path(root, draft["doc"], exists=False), content)
+            record = {**draft, "schedule": signature, "state": "pending"}
+            record["pending"] = {"action": args.action, "next": draft, "payload": payload, "session": session}
+            save(db, root, record)
+    else:
+        record = load(db, root, args.id)
+        if record is None:
+            raise RevisitError("revisit_not_found")
+        if pending := record.get("pending"):
+            if pending["action"] != args.action:
+                raise RevisitError("pending_operation", f"Retry {pending['action']} to reconcile the last API operation first.")
+        elif record["state"] in CLOSED:
+            if ((args.action == "done" and record["state"] == "done")
+                    or (args.action == "cancel" and record["state"] == "cancelled")):
+                return record
+            raise RevisitError("revisit_closed")
+        else:
+            draft = dict(record)
+            pending = {"action": args.action, "next": draft, "session": session}
+            if args.action == "defer":
+                if record["round"] >= record["max_rounds"]:
+                    raise RevisitError("max_rounds_reached", "No rounds left; have a human decide the next step.")
+                context = current_wakeup(args, record)
+                triggered = matches_wakeup(record, context.get("origin_wakeup"))
+                prior = next((row for row in context["wakeups"] if matches_wakeup(record, row)), None)
+                if not triggered and not prior:
+                    raise RevisitError("cross_session_defer_unsupported",
+                                       "Defer in the thread that owns the armed timer or in the thread it starts.")
+                doc = checked_path(root, args.doc or record["doc"])
+                history = {key: record.get(key) for key in ("round", "due_at", "wakeup_key", "wakeup_id", "doc")}
+                draft.update(round=record["round"] + 1, doc=str(doc), state="deferred",
+                             history=[*record["history"], {**history, "reason": args.reason}])
+                pending["payload"] = arm_payload(draft, timing(args), uuid4().hex, root)
+                if not triggered:
+                    # Compare-and-replace only the exact still-armed timer.
+                    # An invalid request or a timer firing in between keeps its history.
+                    pending["payload"].update(request_key=prior["request_key"], replace=True,
+                                              replace_wakeup_id=prior["wakeup_id"])
+            elif args.action == "done":
+                draft.update(state="done", summary=args.summary)
+            else:
+                draft.update(state="cancelled", reason=args.reason)
+            record["pending"] = pending
+            save(db, root, record)
+    db.commit()
+    return record
+
+
+def apply(args, db, root, session, identity):
+    db.execute("BEGIN IMMEDIATE")
+    record = load(db, root, identity)
+    pending = record.get("pending")
+    if pending is None or pending["action"] != args.action:
+        return record
+    if "payload" in pending and pending["session"] != session:
+        raise RevisitError("retry_from_origin", "Retry this uncertain arm from the thread that requested it.")
+    next_record = pending["next"]
+    action = pending["action"]
+    try:
+        if action in {"done", "cancel"}:
+            context = current_wakeup(args, record)
+            if not matches_wakeup(record, context.get("origin_wakeup")):
+                cancel_timer(args, record)
+        if "payload" in pending:
+            receipt = api(args, "POST", WAKEUPS, pending["payload"])
+    except RevisitError as exc:
+        # A definite rejection is editable, while a lost reply can be
+        # reconciled by retrying the same durable operation.
+        if exc.status is not None and 400 <= exc.status < 500:
+            if action == "schedule":
+                db.execute("DELETE FROM visits WHERE workspace=? AND id=?", (str(root), identity))
+            else:
+                record.pop("pending")
+                save(db, root, record)
+            db.commit()
+        raise
+    if "payload" in pending:
+        try:
+            next_record.update(wakeup_id=receipt["wakeup_id"], wakeup_key=receipt["request_key"],
+                               wakeup_session=receipt["session_id"],
+                               due_at=receipt["due_at"])
+        except KeyError:
+            raise RevisitError("invalid_task_api_receipt") from None
+        if target := receipt.get("spec", {}).get("target"):
+            next_record["options"]["target"] = target
+        next_record.pop("last_error", None)
+    next_record["schedule"] = record["schedule"]
+    save(db, root, next_record)
+    db.commit()
+    return next_record
+
+
+def public(record):
+    result = {k: v for k, v in record.items() if k not in {"schedule", "pending"}}
+    if record["state"] == "pending" and len(record["id"]) == 32:
+        result["retry_key"] = "auto:" + record["id"]
+    if pending := record.get("pending"):
+        result["pending_action"] = pending["action"]
+    return result
+
+
+def run(args):
+    root = args.workspace.resolve(strict=True)
+    session = os.environ.get("CORTEX_SESSION_ID")
+    prepared = schedule(args, root, session) if args.action == "schedule" else None
+    if args.action == "schedule" and args.dry_run:
+        draft, content = prepared
+        return {"dry_run": True, "id": draft["id"], "payload": arm_payload(draft, timing(args), "<operation-id>", root),
+                "doc": draft["doc"], "document": content}
+    if override := args.db or os.environ.get("AZIMUTHD_REVISIT_DB"):
+        path = Path(override)
+    elif data_dir := os.environ.get("CORTEX_DATA_DIR"):
+        path = Path(data_dir) / "plugins/deferred-revisit/state.sqlite3"
+    else:
+        path = checked_path(root, ".cortex/revisits/state.sqlite3", exists=False)
+    if args.action in {"list", "show"} and not path.is_file():
+        if args.action == "list":
+            return []
+        raise RevisitError("revisit_not_found")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path, timeout=30)) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS visits(workspace TEXT, id TEXT, data TEXT,"
+                   "PRIMARY KEY(workspace,id))")
+        if args.action == "list":
+            rows = [public(json.loads(row[0])) for row in db.execute(
+                "SELECT data FROM visits WHERE workspace=?", (str(root),))]
+            return sorted((row for row in rows if args.all or row["state"] not in CLOSED),
+                          key=lambda row: (row.get("due_at") or 0, row["id"]))
+        if args.action == "show":
+            record = load(db, root, args.id)
+            if record is None:
+                raise RevisitError("revisit_not_found")
+            result = public(record)
+            if args.with_doc:
+                context = current_wakeup(args, record) if (args.token or os.environ.get("CORTEX_TASK_TOKEN")) else {}
+                if matches_wakeup(record, context.get("origin_wakeup")):
+                    snapshot = api(args, "GET", WAKEUPS + "/origin/brief")
+                    if not matches_wakeup(record, snapshot.get("origin_wakeup")):
+                        raise RevisitError("wakeup_brief_not_found")
+                    result["document"] = snapshot["document"]
+                else:
+                    result["document"] = read_local_doc(root, record["doc"])
+            return result
+        record = reserve(args, db, root, session, prepared)
+        if record.get("pending", {}).get("action") == args.action:
+            record = apply(args, db, root, session, record["id"])
+        return public(record)
+
+
+def parser():
+    base = argparse.ArgumentParser(description=__doc__)
+    common = argparse.ArgumentParser(add_help=False)
+    for p in (base, common):
+        defaults = p is base
+        p.add_argument("--workspace", type=Path, default=Path.cwd() if defaults else argparse.SUPPRESS)
+        for flag in ("db", "api-url", "token"):
+            p.add_argument("--" + flag, default=None if defaults else argparse.SUPPRESS)
+        p.add_argument("--json", action="store_true", default=False if defaults else argparse.SUPPRESS)
+    commands = base.add_subparsers(dest="action", required=True)
+    sub = {name: commands.add_parser(name, parents=[common])
+           for name in ("schedule", "list", "show", "done", "defer", "cancel")}
+    for p in (sub["schedule"], sub["defer"]):
+        when = p.add_mutually_exclusive_group(required=True)
+        when.add_argument("--in", dest="delay", help="Duration, e.g. 24h or 1h30m")
+        when.add_argument("--at", help="Future ISO-8601; no offset means UTC")
+        p.add_argument("--doc")
+    sub["schedule"].add_argument("--title", required=True)
+    for flag in ("goal", "criteria", "artifact", "key", "harness", "model", "channel"):
+        sub["schedule"].add_argument("--" + flag)
+    sub["schedule"].add_argument("--max-rounds", type=int, default=3)
+    sub["schedule"].add_argument("--dry-run", action="store_true")
+    sub["schedule"].add_argument("--cancel-on-user-turn", action="store_true")
+    sub["list"].add_argument("--all", action="store_true")
+    for name in ("show", "done", "defer", "cancel"):
+        sub[name].add_argument("id")
+    sub["show"].add_argument("--with-doc", action="store_true")
+    sub["done"].add_argument("--summary", required=True)
+    sub["defer"].add_argument("--reason", required=True)
+    sub["cancel"].add_argument("--reason")
+    return base
+
+
+def line(row):
+    due = row.get("due_at")
+    when = datetime.fromtimestamp(due, timezone.utc).isoformat(timespec="seconds") if due else "-"
+    state = row["state"] + (f" (pending {row['pending_action']})" if "pending_action" in row else "")
+    retry = f"  retry with --key {row['retry_key']}" if "retry_key" in row else ""
+    return f"{row['id']}  {when}  {row['round']}/{row['max_rounds']}  {state}  {row['title']}  {row['doc']}{retry}"
+
+
+def main():
+    args = parser().parse_args()
+    try:
+        result = run(args)
+    except (RevisitError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        error = {"error": getattr(exc, "code", "local_error"), "detail": str(exc)}
+        print(json.dumps(error) if args.json else f"{error['error']}: {exc}", file=sys.stderr)
+        return 2
+    if args.json or args.action == "show" or (args.action == "schedule" and args.dry_run):
+        print(json.dumps(result, ensure_ascii=False, indent=None if args.json else 2))
+    elif isinstance(result, list):
+        print("\n".join(map(line, result)) if result else "No revisits.")
+    else:
+        print(line(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,78 @@
+{
+  "name": "dsh-plugin-azimuthd",
+  "version": "0.7.5",
+  "description": "Connect a DeepSeek Harness profile to the Azimuthd agent control plane",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "azimuthd",
+    "agent-control-plane",
+    "coding-agent",
+    "slack",
+    "onebot",
+    "qq",
+    "codex",
+    "sqlite",
+    "self-hosted"
+  ],
+  "homepage": "https://github.com/iceglint/azimuthd#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iceglint/azimuthd.git",
+    "directory": "packages/dsh-plugin-azimuthd"
+  },
+  "bugs": {
+    "url": "https://github.com/iceglint/azimuthd/issues"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0-0"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "README.zh.md",
+    "cordis.patch.yml",
+    "icon.svg",
+    "lib/control.js",
+    "lib/index.js",
+    "lib/runtime.js",
+    "lib/surface.js",
+    "lib/surface-content.js",
+    "lib/surface-tools.js",
+    "lib/web-runtime.js",
+    "lib/setup.js",
+    "lib/types/index.d.ts",
+    "lib/update.js"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  }
+}

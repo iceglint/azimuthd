@@ -1,0 +1,56 @@
+name: Bug report / 问题反馈
+description: Report a reproducible problem in Azimuthd / 反馈 Azimuthd 的可复现问题
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste API keys, bot tokens, cookies, or unredacted chat logs.
+        请勿粘贴 API Key、Bot Token、Cookie 或未脱敏聊天记录。
+        Report security vulnerabilities privately / 安全漏洞请走[私密报告](https://github.com/iceglint/azimuthd/security/advisories/new)。
+  - type: input
+    id: summary
+    attributes:
+      label: Summary / 问题简述
+    validations:
+      required: true
+  - type: input
+    id: version-install
+    attributes:
+      label: Azimuthd version and install method / 版本及安装方式
+      placeholder: v0.3.1, wheel / Docker / source / other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Python or Node versions / 系统及 Python 或 Node 版本
+      description: Include the runtime versions you know / 填写已知的运行时版本。
+  - type: input
+    id: harness-platform
+    attributes:
+      label: Harness and platform / Harness 与平台
+      placeholder: Codex / Claude Code / AGY / other; Slack / QQ / CLI / other
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / 期望表现
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / 实际表现
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics / 脱敏诊断
+      description: Paste relevant redacted output from `azimuthctl doctor` or an error excerpt / 粘贴脱敏后的相关命令输出或错误片段。
+      render: text

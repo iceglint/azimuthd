@@ -1,0 +1,16 @@
+{
+  "name": "deferred-revisit",
+  "command": "azimuth-revisit",
+  "access": "private",
+  "category": "Durable wakeups",
+  "keywords": ["deferred revisit", "follow-up", "timer", "startup document", "new thread"],
+  "doc": "PLUGIN.md",
+  "operations": {
+    "schedule": {"subcommand": "schedule", "access": "private", "summary": "Preview or schedule a new-thread revisit with a startup document."},
+    "list": {"subcommand": "list", "access": "private", "summary": "List open revisits, or all with --all."},
+    "show": {"subcommand": "show", "access": "private", "summary": "Read a revisit and optionally its startup document."},
+    "done": {"subcommand": "done", "access": "private", "summary": "Record the outcome and disarm any remaining timer."},
+    "defer": {"subcommand": "defer", "access": "private", "summary": "Schedule the next round with a reason, subject to the round limit."},
+    "cancel": {"subcommand": "cancel", "access": "private", "summary": "Cancel the revisit and disarm its timer."}
+  }
+}

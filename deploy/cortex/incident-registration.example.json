@@ -1,0 +1,35 @@
+{
+  "service_inventory": [
+    {
+      "service": "cortex",
+      "coverage": "reported_only",
+      "inventory_ids": [
+        "systemd:cortex-message.service",
+        "systemd:cortex-workers.service",
+        "systemd:cortex-slack.service"
+      ],
+      "details": "Business failures and positive recovery receipts use IncidentBridge and the existing Center SDK. HTTP and worker heartbeat probes are availability signals, not synthetic end-to-end IM delivery. Add actual private QQ Supervisor IDs from the rollout inventory."
+    }
+  ],
+  "probes": [
+    {
+      "service": "cortex",
+      "url": "http://127.0.0.1:18184/health",
+      "functional": false,
+      "interval_seconds": 30,
+      "timeout": 5,
+      "expect": {"/service": "cortex", "/ok": true, "/incident_bridge/configured": true},
+      "evidence_pointers": ["/functional_failures", "/incident_bridge", "/waiting_inputs", "/last_delivered", "/loaded_generation"]
+    },
+    {
+      "service": "cortex",
+      "path": "/absolute/selected/state-dir/workers-health.json",
+      "functional": false,
+      "interval_seconds": 30,
+      "expect": {"/service": "cortex-workers", "/running": true},
+      "heartbeat_pointer": "/heartbeat",
+      "stale_after_seconds": 90,
+      "evidence_pointers": ["/pid", "/loaded_generation"]
+    }
+  ]
+}

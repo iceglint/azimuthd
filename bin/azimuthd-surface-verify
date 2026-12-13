@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+# 用途：在候选检出中复跑路由/Surface/IM 回归及 wheel、sdist、安装版端到端门禁。
+"""Verify the Surface extraction without contacting a live IM transport."""
+import argparse
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import time
+import tomllib
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--stage', choices=('all', 'manifest', 'tests', 'package'), default='all')
+    parser.add_argument('--shared-tools', type=Path, help='Optional external integration test dependencies')
+    parser.add_argument('--pythonpath', type=Path, action='append', default=[], help='Extra test import directory; repeat as needed')
+    parser.add_argument('--render-runtime', type=Path, help='Existing render-runtime directory for real formula tests')
+    args = parser.parse_args()
+    root, output = args.source.resolve(strict=True), args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, 'PYTHONPATH': os.pathsep.join((str(root/'src'),
+           *map(str, args.pythonpath))), 'PYTHONDONTWRITEBYTECODE': '1'}
+    if args.shared_tools:
+        env['CORTEX_SHARED_TOOLS_DIR'] = str(args.shared_tools)
+    if args.render_runtime:
+        env['CORTEX_RENDER_RUNTIME_DIR'] = str(args.render_runtime.resolve(strict=True))
+
+    def run(name, command, *, environment=None):
+        start = time.monotonic()
+        print(f'{name} started', flush=True)
+        with (output/(name+'.log')).open('w') as log:
+            result = subprocess.run(command, cwd=root, env=environment or env, stdout=log,
+                                    stderr=subprocess.STDOUT, umask=0o077)
+        print(f'{name} exit={result.returncode} seconds={time.monotonic()-start:.1f}', flush=True)
+        if result.returncode:
+            print((output/(name+'.log')).read_text(errors='replace')[-14000:], flush=True)
+            raise SystemExit(result.returncode)
+
+    document = tomllib.loads((root/'pyproject.toml').read_text())
+    manifests = document['tool']['hatch']['build']['targets']
+    changed = subprocess.check_output(['git', 'diff', '--name-only', 'HEAD'], cwd=root, text=True).splitlines()
+    changed += subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard'], cwd=root, text=True).splitlines()
+    for target in ('wheel', 'sdist'):
+        missing = [name for name in changed if name.startswith('src/') and (root/name).is_file()
+                   and name not in manifests[target]['only-include']]
+        if missing:
+            parser.error(f'{target} omits changed sources: {missing}')
+    print('Changed source manifests complete', flush=True)
+    if args.stage == 'manifest':
+        return
+
+    if args.stage in ('all', 'tests'):
+        audit = runpy.run_path(str(root/'scripts/release_audit.py'))
+        public = {root/'tests/cortex'/name for name in audit['PUBLIC_TESTS']}
+        patterns = ('*qq*', '*slack*', '*c2c*', '*context*', '*indicator*', '*route*',
+                    '*egress*', '*managed*', '*platform*', '*provenance*', '*actor*', '*im_provider*',
+                    '*prompts*', '*stage1_deploy*', '*task_mcp*', '*listener*', '*handoff*', '*watchdog*',
+                    '*terminal_reconcile*', '*outage_sync*', '*schedule_unit*', '*incidents_resources*')
+        affected = {path for pattern in patterns for path in (root/'tests/cortex').glob('test_'+pattern+'.py')}
+        files = sorted(public | affected)
+        (output/'test-files.txt').write_text('\n'.join(str(path.relative_to(root)) for path in files)+'\n')
+        run('pytest', [sys.executable, '-m', 'pytest', '-o', 'addopts=', '-ra', '--tb=short',
+                       *map(str, files)])
+
+    if args.stage in ('all', 'package'):
+        dist = output/'dist'
+        run('build', [sys.executable, '-m', 'build', '--no-isolation', '--outdir', str(dist)])
+        wheel = next(dist.glob('*.whl'))
+        sdist = next(dist.glob('*.tar.gz'))
+        run('audit', [sys.executable, 'scripts/release_audit.py', '--scope', 'all',
+                      '--wheel', str(wheel), '--sdist', str(sdist)])
+        installed = output/'installed'
+        run('install', [sys.executable, '-m', 'pip', 'install', '--no-deps', '--no-index',
+                        '--upgrade', '--target', str(installed), str(wheel)])
+        code = ('import pathlib,sys; sys.path.insert(0,sys.argv.pop(1)); import cortex,pytest; '
+                'assert pathlib.Path(cortex.__file__).is_relative_to(sys.path[0]); '
+                'raise SystemExit(pytest.main(sys.argv[1:]))')
+        installed_env = {**env, 'AZIMUTHD_PLUGINS': 'none'}
+        run('installed-e2e', [sys.executable, '-I', '-c', code, str(installed), '-o', 'pythonpath=',
+                              '-o', 'addopts=', '-ra', str(root/'tests/cortex/test_surface_custom_e2e.py')],
+            environment=installed_env)
+    print('Requested Surface verification completed', flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,7 @@
+; Optional separate renderer service. Run setup as the service account first.
+[program:azimuth-render]
+command=/path/to/venv/bin/azimuthctl render serve --config /etc/azimuthd/config.json --port 18187
+user=azimuthd
+autostart=false
+autorestart=unexpected
+stopwaitsecs=15

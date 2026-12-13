@@ -1,0 +1,3 @@
+# Azimuthd services manage their own zero-downtime
+# rollouts, durable listeners, and detached cortex-session-* worker units.
+$nrconf{override_rc}->{qr(^cortex-.*\.service$)} = 0;

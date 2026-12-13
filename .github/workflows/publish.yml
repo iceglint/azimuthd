@@ -1,0 +1,247 @@
+name: Publish to PyPI and npm
+
+'on':
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release tag; use this tag as the ref or main for a workflow-only single-registry retry'
+        required: true
+        type: string
+      target:
+        description: Registry to publish to
+        type: choice
+        options: [all, pypi, npm]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'iceglint/azimuthd'
+    runs-on: ubuntu-latest
+    outputs:
+      release-commit: ${{ steps.release-source.outputs.commit }}
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PUBLISH_TARGET: ${{ inputs.target }}
+    steps:
+      - name: Require a stable, published release on this exact ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_REF" != "refs/tags/$RELEASE_TAG" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PUBLISH_TARGET" =~ ^(npm|pypi)$ &&
+              "$GITHUB_REF" == "refs/heads/main" ]]
+          fi
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease \
+            | jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and (.isDraft or .isPrerelease | not)'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check and select the release tag source
+        id: release-source
+        run: |
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          if [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]; then
+            [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$(git rev-parse HEAD)" ]]
+          else
+            git diff --exit-code 'FETCH_HEAD^{commit}' HEAD -- . ':(exclude).github/workflows/publish.yml'
+          fi
+          commit=$(git rev-parse 'FETCH_HEAD^{commit}')
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          git checkout --detach "$commit"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - run: python -m pip install '.[dev,all]'
+      - run: python scripts/verify_publish_artifacts.py "$RELEASE_TAG"
+      - run: pytest
+      - name: Test the DSH plugin against its host contract
+        working-directory: packages/dsh-plugin-azimuthd
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dsh-host" --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
+          DSH_RUNTIME_ROOT="$RUNNER_TEMP/dsh-host" node --test
+      - name: Build and verify distribution files
+        run: |
+          mkdir -p "$RUNNER_TEMP/pypi-dist" "$RUNNER_TEMP/npm-dist"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct 'FETCH_HEAD^{commit}')"
+          python -m build --outdir "$RUNNER_TEMP/pypi-dist"
+          (cd packages/dsh-plugin-azimuthd && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-dist")
+          python scripts/verify_publish_artifacts.py "$RELEASE_TAG" --pypi-dir "$RUNNER_TEMP/pypi-dist" --npm-dir "$RUNNER_TEMP/npm-dist"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pypi-dist
+          path: ${{ runner.temp }}/pypi-dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-dist
+          path: ${{ runner.temp }}/npm-dist/
+          if-no-files-found: error
+
+  release-assets:
+    needs: build
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PUBLISH_TARGET: ${{ inputs.target || 'all' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.build.outputs.release-commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'PyYAML>=6,<7'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: github.event_name == 'release' || inputs.target != 'npm'
+        with:
+          name: pypi-dist
+          path: pypi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: github.event_name == 'release' || inputs.target != 'pypi'
+        with:
+          name: npm-dist
+          path: npm
+      - name: Reconcile selected Release assets and verify publish inputs
+        shell: bash
+        run: |
+          shopt -s failglob
+          assets=() verify=() missing=()
+          case "$PUBLISH_TARGET" in
+            all|pypi|npm) ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$PUBLISH_TARGET" != npm ]]; then
+            assets+=(pypi/*.whl)
+            verify+=(--pypi-dir pypi)
+          fi
+          if [[ "$PUBLISH_TARGET" != pypi ]]; then
+            assets+=(npm/*.tgz)
+            verify+=(--npm-dir npm)
+          fi
+          names=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          downloads=$(mktemp -d "$RUNNER_TEMP/release-assets.XXXXXX")
+          trap 'rmdir "$downloads" 2>/dev/null || true' EXIT
+          for artifact in "${assets[@]}"; do
+            name=${artifact##*/}
+            if grep -Fxq -- "$name" <<< "$names"; then
+              gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --output "$downloads/$name"
+              if [[ "$artifact" == pypi/* ]]; then
+                # The source/member audit checks RECORD, but execution metadata
+                # has no standalone source member; keep the rebuilt wheel as its reference.
+                python - "$artifact" "$downloads/$name" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          def execution_metadata(path):
+              with ZipFile(path) as wheel:
+                  result = {}
+                  for name in wheel.namelist():
+                      folder, _, member = name.partition('/')
+                      if folder.endswith('.dist-info') and member in ('METADATA', 'entry_points.txt', 'WHEEL'):
+                          data = wheel.read(name)
+                          if member == 'WHEEL':
+                              data = b'\n'.join(line for line in data.splitlines() if not line.startswith(b'Generator:'))
+                          result[name] = data
+                  return result
+
+          if execution_metadata(sys.argv[1]) != execution_metadata(sys.argv[2]):
+              sys.exit('Release wheel execution metadata does not match the tagged rebuild')
+          PY
+              fi
+              mv -- "$downloads/$name" "$artifact"
+            else
+              missing+=("$artifact")
+            fi
+          done
+          python scripts/verify_publish_artifacts.py "$RELEASE_TAG" "${verify[@]}"
+          for artifact in "${missing[@]}"; do
+            name=${artifact##*/}
+            gh release upload "$RELEASE_TAG" "$artifact" --repo "$GITHUB_REPOSITORY"
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --output "$downloads/$name"
+            cmp -- "$artifact" "$downloads/$name"
+            unlink "$downloads/$name"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'release' || inputs.target != 'npm'
+        with:
+          name: verified-pypi-dist
+          path: pypi/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'release' || inputs.target != 'pypi'
+        with:
+          name: verified-npm-dist
+          path: npm/
+          if-no-files-found: error
+
+  publish-pypi:
+    needs: [build, release-assets]
+    if: >-
+      ${{ !cancelled() && needs.release-assets.result == 'success' &&
+      (github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'pypi') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-pypi-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-npm:
+    needs: [build, release-assets]
+    if: >-
+      ${{ !cancelled() && needs.release-assets.result == 'success' &&
+      (github.event_name == 'release' || inputs.target == 'all' || inputs.target == 'npm') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Require npm 11.5.1 or newer for Trusted Publishing
+        run: |
+          supported() {
+            node -e '
+              const v = /^(\d+)\.(\d+)\.(\d+)$/.exec(process.argv[1]);
+              if (!v) process.exit(1);
+              const [major, minor, patch] = v.slice(1).map(Number);
+              process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
+            ' "$1"
+          }
+          if ! supported "$(npm --version)"; then
+            npm install --global npm@11
+            hash -r
+          fi
+          supported "$(npm --version)"
+          npm --version
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-npm-dist
+          path: dist
+      - name: Publish the audited npm tarball
+        run: npm publish ./dist/*.tgz --provenance --access public --registry https://registry.npmjs.org

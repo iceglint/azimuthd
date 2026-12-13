@@ -1,0 +1,41 @@
+{
+  "name": "CortexDefault",
+  "team_id": "REPLACE_WITH_SLACK_TEAM_ID",
+  "channel_id": "REPLACE_WITH_DEFAULT_CHANNEL_ID",
+  "bot_user_id": "REPLACE_WITH_BOT_USER_ID",
+  "owner_user_id": "REPLACE_WITH_OWNER_USER_ID",
+  "owner_user_ids": [
+    "REPLACE_WITH_OWNER_USER_ID",
+    "REPLACE_WITH_COLLABORATOR_USER_ID"
+  ],
+  "allowed_user_ids": [],
+  "channel_members_enabled": false,
+  "allow_joined_channels": false,
+  "cortex_db": "./cortex-data/core.sqlite3",
+  "credential_file": "./cortex-data/slack.env",
+  "workspace": "./cortex-data/workspace",
+  "codex_home": "./cortex-data/codex-home",
+  "profile_preferences_file": "./cortex-data/profile-preferences.json",
+  "reply_modes_file": "./cortex-data/slack-adapter/reply-modes-v2.json",
+  "session_policies_file": "./cortex-data/slack-adapter/session-policies.json",
+  "math_rendering": {
+    "enabled": false
+  },
+  "infrastructure_guide": "",
+  "shared_docs_dir": "./cortex-data/shared-docs",
+  "preferred_harness": "dsh",
+  "model": "deepseek-flash",
+  "effort": "high",
+  "harnesses": {
+    "dsh": {
+      "model": "deepseek-flash"
+    },
+    "codex": {
+      "model": "gpt-5.4",
+      "effort": "high"
+    },
+    "agy": {
+      "model": "gemini-2.5-flash"
+    }
+  }
+}

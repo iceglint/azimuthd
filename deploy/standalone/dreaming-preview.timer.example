@@ -1,0 +1,9 @@
+# Reference only. Onboarding never installs or enables this timer.
+[Unit]
+Description=Preview Azimuthd Dreaming daily
+
+[Timer]
+OnCalendar=daily
+
+[Install]
+WantedBy=timers.target

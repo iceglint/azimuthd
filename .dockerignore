@@ -1,0 +1,11 @@
+**
+!pyproject.toml
+!LICENSE
+!README.md
+!src/
+!src/**
+!deploy/
+!deploy/standalone/
+!deploy/standalone/container-start
+**/__pycache__/
+**/*.py[cod]

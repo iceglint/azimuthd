@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 310" width="1080" height="310" role="img" aria-labelledby="title desc">
+  <title id="title">Azimuthd connects chat and CLI to your existing coding agents</title>
+  <desc id="desc">QQ, Slack, and the local CLI send input to the durable SQLite Inbox. Azimuthd routes queued work to Codex, Claude Code, DSH, or AGY. The SQLite Outbox tracks a receipt per reply part. Layered bubblewrap isolation applies to supported Linux routes.</desc>
+  <defs>
+    <marker id="forward" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path d="M0 0 7 3.5 0 7Z" fill="#8ee7c6"/>
+    </marker>
+    <marker id="back" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path d="M0 0 7 3.5 0 7Z" fill="#8bbcff"/>
+    </marker>
+    <style>
+      text { font-family: DejaVu Sans, system-ui, sans-serif; }
+      .heading { font-size: 27px; fill: #f6f9ff; font-weight: 700; }
+      .eyebrow { font-size: 15px; fill: #a6c1e4; font-weight: 700; letter-spacing: 1.4px; }
+      .body { font-size: 20px; fill: #e7f0ff; }
+      .small { font-size: 15px; fill: #b6c9e4; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="1078" height="308" rx="22" fill="#101827" stroke="#476785" stroke-width="2"/>
+  <text x="24" y="27" class="eyebrow">AZIMUTHD / SYSTEM OVERVIEW</text>
+  <text x="24" y="61" class="heading">Keep your agents. Give their work a durable queue.</text>
+
+  <rect x="24" y="82" width="225" height="176" rx="14" fill="#19273c" stroke="#425e7c"/>
+  <text x="43" y="110" class="eyebrow">SEND FROM</text>
+  <text x="43" y="142" class="body">QQ</text><text x="86" y="142" class="small">OneBot v11</text>
+  <text x="43" y="181" class="body">Slack</text><text x="105" y="181" class="small">Socket Mode</text>
+  <text x="43" y="220" class="body">Local CLI</text>
+
+  <rect x="288" y="82" width="504" height="176" rx="14" fill="#183448" stroke="#80dbc2" stroke-width="2"/>
+  <text x="309" y="110" class="eyebrow" style="fill:#a0f1d6">AZIMUTHD / CONTROL PLANE</text>
+  <text x="309" y="142" class="body">SQLite Inbox</text><text x="556" y="142" class="body">SQLite Outbox</text>
+  <text x="309" y="164" class="small">Committed queue</text><text x="556" y="164" class="small">Receipt per reply part</text>
+  <path d="M309 182H771" stroke="#4e7787"/>
+  <text x="309" y="212" class="body">Route by conversation</text>
+  <text x="309" y="238" class="small">Layered bwrap sandbox on supported Linux routes</text>
+
+  <rect x="831" y="82" width="225" height="176" rx="14" fill="#19273c" stroke="#425e7c"/>
+  <text x="849" y="110" class="eyebrow">RUN WITH</text>
+  <text x="849" y="148" class="body">Codex</text>
+  <text x="849" y="178" class="body">Claude Code</text>
+  <text x="849" y="208" class="body">DeepSeek Harness</text>
+  <text x="849" y="238" class="body">AGY</text>
+
+  <g stroke-width="2.4" fill="none">
+    <path d="M255 133H280" stroke="#8ee7c6" marker-end="url(#forward)"/>
+    <path d="M798 133H823" stroke="#8ee7c6" marker-end="url(#forward)"/>
+    <path d="M280 204H256" stroke="#8bbcff" marker-end="url(#back)"/>
+    <path d="M823 204H799" stroke="#8bbcff" marker-end="url(#back)"/>
+    <path d="M27 282H54" stroke="#8ee7c6" marker-end="url(#forward)"/>
+    <path d="M171 282H145" stroke="#8bbcff" marker-end="url(#back)"/>
+  </g>
+  <text x="66" y="287" class="small">Work in</text>
+  <text x="183" y="287" class="small">Reply out</text>
+  <text x="1055" y="287" class="small" text-anchor="end">Self-hosted · no replacement harness</text>
+</svg>

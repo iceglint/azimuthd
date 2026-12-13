@@ -1,0 +1,14 @@
+{
+  "name": "run-compact",
+  "command": "run-compact",
+  "aliases": [
+    "azimuth-run-compact"
+  ],
+  "access": "private",
+  "category": "Run a command with a compact summary and preserve its complete log.",
+  "keywords": [
+    "run-compact",
+    "--help"
+  ],
+  "doc": "PLUGIN.md"
+}

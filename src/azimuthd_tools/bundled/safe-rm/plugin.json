@@ -1,0 +1,14 @@
+{
+  "name": "safe-rm",
+  "command": "safe-rm",
+  "aliases": [
+    "azimuth-safe-rm"
+  ],
+  "access": "private",
+  "category": "Validate and remove explicitly selected scratch entries; preview with --dry-run.",
+  "keywords": [
+    "safe-rm",
+    "--help"
+  ],
+  "doc": "PLUGIN.md"
+}

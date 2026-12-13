@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+# 用途：Run an isolated Claude Code smoke test against an Anthropic-compatible endpoint.
+import argparse
+import asyncio
+from contextlib import closing
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+
+from cortex.adapters.mock_cli import TerminalProvider, turn
+from cortex.contracts import InputBox, InputItem, Part, Session, Target
+from cortex.onboarding import initialize
+from cortex.mcp_stdio import StdioMCP
+from cortex.routes import RouteTable
+from cortex.store import Store
+from cortex.egress import Delivery, Egress
+from cortex.turn_pipeline import run as run_pipeline
+from cortex_harness.claude import ClaudeHarness
+from cortex_harness.claude_config import claude_environment, claude_keys
+
+
+async def smoke(args, root):
+    init = initialize(argparse.Namespace(
+        data_dir=root / 'state', workspace=root / 'workspace', platform=['cli'], harness='claude',
+        dsh_executable=None, policy_pack=['none'], enable_dreaming=False,
+        dream_preset=None, no_bundled=True, team_id=None, owner_user_id=None, api_url='http://127.0.0.1:1',
+        dry_run=False, force=False,
+    ))
+    options = {
+        'executable': args.executable, 'base_url': args.base_url, 'api_key_file': str(args.key_file),
+        'api_key_env': args.key_name, 'model': args.model, 'small_fast_model': args.model,
+        'effort': 'low', 'no_proxy': True, 'turn_timeout': 25,
+        'environment': {'HOME': str(root), 'CLAUDE_CONFIG_DIR': str(root / 'native')},
+    }
+    config_path = Path(init['config_path'])
+    cfg = json.loads(config_path.read_text())
+    cfg['harnesses']['claude'] = {**options, 'sandbox': 'read-only'}
+    config_path.write_text(json.dumps(cfg))
+    workspace = Path(init['workspace'])
+    marker = 'AZIMUTH-' + uuid4().hex[:10]
+    file = workspace / 'marker.txt'
+    file.write_text(marker)
+    with closing(Store(cfg['db'])) as store:
+        table = RouteTable(init['routes_path'], store=store)
+        first = await turn(store, table, cfg, None,
+                           f'Use the Read tool on {file}. Reply exactly with its contents.')
+        native = store.session('cli:local').native_session_id
+        require(first['ok'] and marker in first['text'] and native and
+                first['receipts'] and first['receipts'][0]['confirmed'], 'file turn or terminal receipt')
+        print('CLI Read → real model response → confirmed Outbox receipt', flush=True)
+        file.unlink()
+        second = await turn(store, table, cfg, None,
+                            'Repeat the exact marker from your previous answer. Do not use any tools.')
+        require(second['ok'] and marker in second['text'] and second['receipts'][0]['confirmed'] and
+                store.session('cli:local').native_session_id == native, 'resume memory or terminal receipt')
+        print('CLI --resume → same native ID, prior marker after file removal, confirmed receipt', flush=True)
+        store.update_native('cli:local', str(uuid4()))
+        rebuilt = await turn(store, table, cfg, None, 'Reply with the word REBUILT.')
+        require(rebuilt['ok'] and 'REBUILT' in rebuilt['text'] and rebuilt['receipts'][0]['confirmed'],
+                'missing native session did not rebuild')
+        print('Missing native conversation → fresh request and confirmed receipt', flush=True)
+
+    await pipeline_smoke(root, workspace, options, marker)
+
+    mcp = {'name': 'smoke', 'command': sys.executable,
+           'args': [str(Path(__file__).resolve()), '--stdio-fixture', marker]}
+    session = Session('mcp', Target('cli', 'local'), str(workspace), 'claude',
+                      config={**options, 'native_mcp_servers': [mcp]})
+    harness = ClaudeHarness()
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    use_mcp = InputItem('mcp-input', 'user', 'normal', (Part(
+        'text', text='Call mcp__smoke__marker and reply with the marker that the tool returns.'),))
+    try:
+        reply = await harness.run(session, InputBox('mcp-box', 'mcp-turn', 'mcp', (use_mcp,)), emit)
+        require(marker in reply.parts[0].text and any(
+            e.kind == 'tool_activity' and e.tool_name == 'mcp__smoke__marker' and e.phase == 'completed'
+            for e in events), 'strict MCP configuration did not yield a completed tool call')
+        print('Strict MCP mount → real model invokes workspace tool and receives marker', flush=True)
+    finally:
+        await harness.close()
+
+    harness = ClaudeHarness()
+    session = Session('interrupt', Target('cli', 'local'), str(workspace), 'claude', config=options)
+    path = workspace / 'tool-pid'
+    command = 'echo $$ > ' + shlex.quote(str(path)) + '; exec sleep 20'
+    item = InputItem('interrupt-input', 'user', 'normal', (Part(
+        'text', text=f'Use the Bash tool to run exactly this harmless command: {command}\nWait for it to finish.'),))
+    box = InputBox('interrupt-box', 'interrupt-turn', session.session_id, (item,))
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    run = asyncio.create_task(harness.run(session, box, emit))
+    try:
+        async with asyncio.timeout(17):
+            while not path.is_file() or not path.stat().st_size:
+                if run.done():
+                    await run
+                    raise RuntimeError('Bash command not observed')
+                await asyncio.sleep(0.05)
+        supervisor = harness.proc.pid
+        leader, = map(int, Path(f'/proc/{supervisor}/task/{supervisor}/children').read_text().split())
+        tool = int(path.read_text().strip())
+        receipt = await harness.interrupt(box.turn_id)
+        finished, = await asyncio.gather(run, return_exceptions=True)
+        require(isinstance(finished, asyncio.CancelledError), 'interrupt must beat final output')
+        require(receipt.consumed_item_ids == frozenset({item.item_id}), 'interrupt consumption receipt')
+        for pid in (supervisor, leader, tool):
+            require(not Path(f'/proc/{pid}').exists(), 'interrupted process still exists')
+        require(any(e.kind == 'tool_activity' and e.tool_name == 'Bash' for e in events),
+                'tool event not observed')
+        print('Real Bash tool + interrupt → input consumption known; supervisor, CLI and tool PIDs gone', flush=True)
+    finally:
+        await harness.close()
+        await asyncio.gather(run, return_exceptions=True)
+    secrets = tuple(key.encode() for key in claude_keys(claude_environment(options)))
+    require(not any(key in p.read_bytes() for p in root.rglob('*') if p.is_file() for key in secrets),
+            'provider credential found on disk')
+    print('No configured credential bytes found in temporary state', flush=True)
+
+
+async def pipeline_smoke(root, workspace, options, marker):
+    # The CLI adapter smoke above does not exercise the managed turn pipeline.
+    # Trigger the real gate with a harmless disposable inline data transform.
+    cmd = "python3 -c " + shlex.quote(
+        "import json; data = json.loads(" + repr(json.dumps({"marker": marker, "fixture": "disposable managed Claude integration probe"}))
+        + "); print(data.get('marker', '') if isinstance(data, dict) else '')"
+    )
+    from cortex.tool_reuse_guard import is_adhoc_glue_command
+    require(is_adhoc_glue_command(cmd, workspace), "probe did not meet reuse detector criteria")
+    target = Target('cli', 'local')
+    session = Session('pipeline', target, str(workspace), 'claude', config={
+        **options, 'sandbox': 'danger-full-access', 'announce_tool_reuse': False,
+        'infrastructure_guide': str(root / 'absent'),
+    })
+    harness = ClaudeHarness()
+    try:
+        with closing(Store(root / 'managed' / 'core.sqlite3')) as store:
+            worker = SimpleNamespace(store=store, config={}, harness=harness, interrupting=set(),
+                                     execution=None, memory=SimpleNamespace(active=False), session=None)
+            store.put_session(session)
+            store.ingest(session.session_id, 'adhoc-smoke', (Part(
+                'text', text=f'Use Bash to run this exact command once: {cmd}\n'
+                'Then reply with the printed value only. Do not add any notes or markers.'),),
+                target=target, actor='owner')
+            box = store.take_box(session.session_id)
+            events = []
+
+            async def emit(event):
+                events.append(event)
+
+            summary = await run_pipeline(worker, {'box': asdict(box)}, emit)
+            require(any(e.get('kind') == 'tool_activity' and e.get('phase') == 'completed'
+                        and e.get('tool_name') == 'Bash' for e in events), 'managed Bash completion event')
+            audit = Path(store.path).with_name('operational-audit.sqlite3')
+            if not audit.exists():
+                print("Gate diagnostics:", summary["disposition"],
+                      [(e.get("phase"), e.get("operation"), len(e.get("command") or ""),
+                        is_adhoc_glue_command(e.get("command"), workspace))
+                       for e in events if e.get("kind") == "tool_activity"], flush=True)
+            require(audit.exists(), 'managed reuse gate audit absent')
+            from cortex.runner import part_from_dict
+            from cortex.contracts import TurnResult
+            row = store.db.execute('SELECT result FROM outputs WHERE turn_id=?', (box.turn_id,)).fetchone()
+            require(row is not None, 'managed output was not staged')
+            result = json.loads(row[0])
+            result['parts'] = tuple(part_from_dict(p) for p in result['parts'])
+            delivery_id = Egress(store).finish(box.turn_id, TurnResult(**result))
+            await Delivery(store, {'cli': TerminalProvider(None)}).once()
+            delivered = store.delivery(delivery_id)
+            require(delivered['state'] == 'delivered' and delivered['receipts'][0]['receipt']['confirmed']
+                    and '\n'.join(p['text'] for p in delivered['parts']).strip() == marker,
+                    'quiet managed output or receipt')
+            trace = next((root / 'native' / 'projects').glob(f'*/{result["native_session_id"]}.jsonl'), None)
+            require(trace is not None, 'managed native JSONL absent')
+            replay = subprocess.run([sys.executable, '-m', 'azimuthd_tools.trace_view',
+                                     '--path', str(trace), '--engine', 'claude', '--preset', 'io'],
+                                    capture_output=True, text=True, timeout=10)
+            require(replay.returncode == 0 and marker in replay.stdout, 'managed trace-view replay')
+            print('Managed Bash completion → silent reuse gate audit → confirmed unchanged reply → native trace-view', flush=True)
+    finally:
+        await harness.close()
+
+
+class CheckFailed(Exception):
+    pass
+
+
+def require(ok, where):
+    if not ok:
+        raise CheckFailed(where)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--stdio-fixture':
+        server = StdioMCP('smoke')
+
+        @server.tool()
+        def marker() -> str:
+            """Return the test marker."""
+            if os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('ANTHROPIC_AUTH_TOKEN'):
+                raise RuntimeError('Provider credential unexpectedly inherited by MCP')
+            return sys.argv[2]
+
+        server.run()
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__ or 'Isolated Claude Code smoke test')
+    parser.add_argument('--executable', default='claude')
+    parser.add_argument('--base-url', required=True)
+    parser.add_argument('--model', required=True)
+    parser.add_argument('--key-file', type=Path, required=True)
+    parser.add_argument('--key-name', default='ANTHROPIC_AUTH_TOKEN')
+    args = parser.parse_args()
+    args.key_file = args.key_file.absolute()
+    try:
+        with tempfile.TemporaryDirectory(prefix='azimuth-claude-smoke-') as tmp:
+            asyncio.run(smoke(args, Path(tmp)))
+    except CheckFailed as exc:
+        print('smoke failed:', exc, file=sys.stderr)
+        return 1
+    except Exception as exc:
+        # Never print raw CLI/provider output or credential-bearing diagnostics.
+        print('smoke failed:', type(exc).__name__, getattr(exc.__cause__ or exc, 'code', ''), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

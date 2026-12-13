@@ -1,0 +1,14 @@
+{
+  "name": "ro-sql",
+  "command": "ro-sql",
+  "aliases": [
+    "azimuth-ro-sql"
+  ],
+  "access": "private",
+  "category": "Inspect schemas and query SQLite through a read-only authorizer.",
+  "keywords": [
+    "ro-sql",
+    "--help"
+  ],
+  "doc": "PLUGIN.md"
+}

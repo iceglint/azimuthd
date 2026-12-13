@@ -1,0 +1,18 @@
+[Unit]
+Description=Azimuthd OneBot v11 gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azimuthd
+Group=azimuthd
+WorkingDirectory=/var/lib/azimuthd
+Environment=HOME=/var/lib/azimuthd
+ExecStart=/opt/azimuthd/bin/azimuth-qq-gateway --config /var/lib/azimuthd/config.json
+UMask=0077
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

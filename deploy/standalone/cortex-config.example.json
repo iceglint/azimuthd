@@ -1,0 +1,47 @@
+{
+  "api_base_url": "http://127.0.0.1:18184",
+  "host": "127.0.0.1",
+  "port": 18184,
+  "hold_timeout": 30,
+  "state_dir": "./cortex-data",
+  "db_path": "./cortex-data/core.sqlite3",
+  "routes_file": "./cortex-data/routes.json",
+  "router_config": "./cortex-data/router.json",
+  "router_pid_file": "./cortex-data/router-pid.json",
+  "message_http_socket": "./cortex-data/message-http.sock",
+  "control_socket": "./cortex-data/control.sock",
+  "control_backend_socket": "./cortex-data/control-backend.sock",
+  "preferred_harness": "dsh",
+  "team_id": "REPLACE_WITH_SLACK_TEAM_ID",
+  "owner_user_id": "REPLACE_WITH_OWNER_USER_ID",
+  "owner_user_ids": [
+    "REPLACE_WITH_OWNER_USER_ID",
+    "REPLACE_WITH_COLLABORATOR_USER_ID"
+  ],
+  "profile_preferences_file": "./cortex-data/profile-preferences.json",
+  "shared_docs_dir": "./cortex-data/shared-docs",
+  "infrastructure_guide": "",
+  "incident_database": "",
+  "components": {
+    "slack": {
+      "context_provider": "cortex_slack.context:sections"
+    }
+  },
+  "entrypoints": {
+    "host:slack": "cortex_slack.service:run",
+    "slack": "cortex_slack.service:run"
+  },
+  "providers": {
+    "slack": {
+      "factory": "cortex_slack.provider:create_provider",
+      "binding_factory": "cortex_slack.bindings:create_bindings",
+      "credential_file": "./cortex-data/slack.env",
+      "legacy_config": "./cortex-data/slack-adapter/config.json",
+      "legacy_db_paths": [
+        "./cortex-data/slack-adapter/state.sqlite3"
+      ],
+      "team_id": "REPLACE_WITH_SLACK_TEAM_ID"
+    }
+  },
+  "sessions": []
+}

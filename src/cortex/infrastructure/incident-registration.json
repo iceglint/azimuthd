@@ -1,0 +1,9 @@
+{
+  "name": "infrastructure-context",
+  "kind": "infrastructure-context",
+  "interval_seconds": 60,
+  "functional_interval_seconds": 60,
+  "verification_scope": "functional",
+  "error_codes": ["context_unavailable"],
+  "source": "infrastructure-context"
+}

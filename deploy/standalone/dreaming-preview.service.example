@@ -1,0 +1,7 @@
+# Reference only; edit paths and install as a user unit to opt in.
+[Unit]
+Description=Preview Azimuthd Dreaming session digest
+
+[Service]
+Type=oneshot
+ExecStart=/path/to/venv/bin/azimuthctl dream run --config /path/to/dreaming.json session-digest --dry-run

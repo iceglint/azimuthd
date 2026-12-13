@@ -1,0 +1,14 @@
+{
+  "name": "code-view",
+  "command": "code-view",
+  "aliases": [
+    "azimuth-code-view"
+  ],
+  "access": "private",
+  "category": "Inspect code structure, symbols and search matches without dumping whole files.",
+  "keywords": [
+    "code-view",
+    "outline"
+  ],
+  "doc": "PLUGIN.md"
+}

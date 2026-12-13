@@ -1,0 +1,195 @@
+{
+  "title": "用量观察日报",
+  "metadata": [
+    {
+      "label": "日期",
+      "value": "2026-09-15"
+    },
+    {
+      "label": "时区",
+      "value": "北京时间 00:00–24:00"
+    },
+    {
+      "label": "样本",
+      "value": "合成样本"
+    }
+  ],
+  "markdown": "# 谁在使用这些 Token\n\n所有数值均为示例；tiny、zero、missing、mixed 是显式合成的边界测试行，不属于历史统计。\n\n![Controller 用量](chart:controller-usage)\n\n## 口径说明\n\n数字由调用方提供，渲染服务不重算总量、不猜测缺失字段。零值保持为零，未知值显示原因。",
+  "bar_charts": [
+    {
+      "id": "controller-usage",
+      "title": "Controller 用量分布",
+      "description": "合成样例中各系列使用统一尺度。",
+      "unit": "Token",
+      "series": [
+        {
+          "key": "luna",
+          "label": "gpt-5.6-luna"
+        },
+        {
+          "key": "sol",
+          "label": "gpt-5.6-sol"
+        },
+        {
+          "key": "astra",
+          "label": "gpt-6-astra"
+        },
+        {
+          "key": "future",
+          "label": "future-model"
+        }
+      ],
+      "rows": [
+        {
+          "label": "workspace-1",
+          "values": [
+            {
+              "series": "sol",
+              "value": 1200
+            }
+          ]
+        },
+        {
+          "label": "workspace-2",
+          "values": [
+            {
+              "series": "sol",
+              "value": 2400
+            }
+          ]
+        },
+        {
+          "label": "workspace-3",
+          "values": [
+            {
+              "series": "sol",
+              "value": 3600
+            }
+          ]
+        },
+        {
+          "label": "workspace-4",
+          "values": [
+            {
+              "series": "sol",
+              "value": 4800
+            }
+          ]
+        },
+        {
+          "label": "workspace-5",
+          "values": [
+            {
+              "series": "sol",
+              "value": 6000
+            }
+          ]
+        },
+        {
+          "label": "workspace-6",
+          "values": [
+            {
+              "series": "astra",
+              "value": 7200
+            }
+          ]
+        },
+        {
+          "label": "workspace-7",
+          "values": [
+            {
+              "series": "sol",
+              "value": 8400
+            }
+          ]
+        },
+        {
+          "label": "workspace-8",
+          "values": [
+            {
+              "series": "luna",
+              "value": 9600
+            }
+          ]
+        },
+        {
+          "label": "workspace-9",
+          "values": [
+            {
+              "series": "sol",
+              "value": 10800
+            }
+          ]
+        },
+        {
+          "label": "workspace-10",
+          "values": [
+            {
+              "series": "sol",
+              "value": 12000
+            }
+          ]
+        },
+        {
+          "label": "tiny",
+          "values": [
+            {
+              "series": "sol",
+              "value": 1
+            }
+          ],
+          "details": [
+            {
+              "label": "说明",
+              "value": "柱条小于一个像素，数字仍保留"
+            }
+          ]
+        },
+        {
+          "label": "zero",
+          "values": [
+            {
+              "series": "luna",
+              "value": 0
+            }
+          ],
+          "details": [
+            {
+              "label": "说明",
+              "value": "真实零值"
+            }
+          ]
+        },
+        {
+          "label": "missing",
+          "values": [
+            {
+              "series": "future",
+              "value": null,
+              "missing_reason": "上游未提供该字段"
+            }
+          ]
+        },
+        {
+          "label": "mixed",
+          "values": [
+            {
+              "series": "sol",
+              "value": 3200
+            },
+            {
+              "series": "future",
+              "value": 800
+            }
+          ],
+          "details": [
+            {
+              "label": "说明",
+              "value": "同一行包含多个模型系列"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

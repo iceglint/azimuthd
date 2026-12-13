@@ -1,0 +1,73 @@
+# Azimuthd
+
+> Send work from QQ groups or Slack to local Codex, Claude Code, or DeepSeek Harness. Queued inputs and reply receipts survive process restarts once committed to SQLite.
+>
+> Azimuthd is an L3/L4 persistent multi-IM control plane, not an L2 harness. For API-only execution start with OpenCode, Claude Code, Codex CLI or DSH. The project will not develop a first-party L2 harness.
+
+
+Use the harness CLI for one terminal; use a lightweight bridge for one chat and one agent. Choose Azimuthd for persistent work across multiple entry points or isolated groups. AGY and configurable provider endpoints are also supported. Private QQ workbenches are groups, not friend DMs. No automatic backfill of messages missed during OneBot disconnects and no command-level checkpointing for crashed jobs.
+
+## Install and verify
+
+- Python 3.11+: `python -m pip install azimuthd`.
+- DSH >=0.2.2-rc.5 and Node >=24.9: `dsh plugin --profile tui add dsh-plugin-azimuthd` (use the profile you intend to configure). The thin plugin calls the local CLI/API; it does not run the daemon.
+- Docker: `git clone --branch v0.6.0 https://github.com/iceglint/azimuthd.git`, then from the checkout run `docker compose run --build --rm chat`.
+- Alternatives: stable [GitHub Releases](https://github.com/iceglint/azimuthd/releases) from v0.4.0 onward attach the audited Python wheel and the optional DSH plugin npm tarball. PyPI and npm remain the primary sources. For a source install, clone the repository and run `python -m pip install .` in the checkout.
+
+Offline smoke test in a fresh writable directory, no credentials or external messages:
+
+```sh
+azimuthctl init --data-dir ./demo
+azimuthctl doctor --config ./demo/config.json --api-url http://127.0.0.1:1 --json
+azimuthctl chat --config ./demo/config.json --once ping --json
+```
+
+Expect doctor `ok: true` (an offline API is a warning), then chat `ok: true`, text `Mock (policy packs active): ping`, and a confirmed receipt in `receipts`. Do not modify existing configuration or connect a real IM adapter without an explicit target and approval.
+
+Headless DSH needs `DEEPSEEK_API_KEY` in the service environment or a private
+`deepseek.env` (`deepseek_api_key_file` in config); web login alone is not enough.
+On WSL2 keep SQLite and sockets off `/mnt/*`; on supported Windows 11, use
+`[wsl2]` / `networkingMode=mirrored` to reach Windows OneBot via loopback.
+
+## Architecture and source map
+
+- **Inbound custody**: [cortex_input](src/cortex_input/) runs independent listeners; the [QQ Gateway](src/cortex_qq/local_gateway_store.py) retains event positions until acknowledgement; [Slack listener](src/cortex_slack/listener.py) persists Socket Mode inputs before acknowledging Slack. See the [custody contract](docs/cortex/architecture-contract.md).
+- **Transactional Outbox**: [store.py](src/cortex/store.py) commits Core state, [the turn pipeline](src/cortex/turn_pipeline.py) emits deliverable output, and [delivery.py](src/cortex/egress/delivery.py) tracks retries and evidence for individual parts. Queue admission is not delivery.
+- **Execution and generations**: [GenerationImage](src/cortex/runtime/generation.py) pins checkout-mode source and resources for hot deployments; [WorkerPool](src/cortex/runtime/pool.py) preserves the session owner across dispatcher churn. Wheel mode launches the installed package and uses a process restart to activate upgrades.
+- **Post-turn wakeups**: [wakeups.py](src/cortex/wakeups.py) persists timers, monitored units and child sessions, then queues events without keeping the originating turn alive.
+- **Resource isolation**: [budget_domain.py](src/cortex/runtime/budget_domain.py) admits worker launches under an optional Linux cgroup v2 memory pool; [resources.py](src/cortex/resources.py) manages grants and idle reclamation.
+- **Native protocols**: [cortex_harness](src/cortex_harness/) wraps Codex app-server, Claude Code, DeepSeek Harness and AGY without replacing their session identities. Public commands are `azimuthctl` and `azimuth-task`; Python packages and the HTTP `/cortex/v1` contract retain their names.
+
+## Docs
+
+- [Documentation index](docs/README.md): Links to all subsystem guides.
+- Scenario setup: `azimuthctl init --preset personal|collaboration|community|fleet|frontback`; see the [compatibility table and examples](docs/quickstart.md#3-add-a-real-im-adapter). `init`, `doctor` and `up --plan` read the same component plan. `up` supervises the selected local services and reports process / platform / delivery separately.
+- [Layered isolation](docs/qq-public-sandbox.md) and [IM adapter contract](docs/writing-im-adapters.md).
+
+- [Quickstart](docs/quickstart.md): Offline, DSH, Slack and QQ setup.
+- [Architecture](docs/architecture.md): Packages, intake, routing and delivery.
+- [Custom endpoints](docs/custom-providers.md): OpenAI-compatible provider configuration.
+- [Voice transcription](docs/voice.md): Local Whisper and cloud ASR.
+- [DSH plugin](docs/dsh-plugin.md): Install and configure a DSH profile.
+- [QQ adapter](docs/qq-adapter.md): OneBot v11, private coordinator workbenches,
+  az-like public groups, natural-language progress cards and owner-confirmed route edits.
+- [Policy Packs](docs/policy-packs.md): Inspect and select instructions.
+- [Dreaming](docs/dreaming.md): Scheduled work and previews.
+- [Events](docs/events.md): Events and subscriptions.
+- [Plugins](docs/plugins.md): Scoped plugin catalog.
+- [Development workflow](docs/development-workflow.md): Integration and export.
+- [Release specification](docs/RELEASE-SPEC.md): Release scope and release gates.
+
+- IM self-service: !help [overview|commands|models|integrate] and !calibrate on Slack and QQ; QQ also accepts /help and /calibrate. Use the task-bound read-only cortex_task.help or azimuth-task help to inspect capabilities before answering. Model changes remain user-issued IM commands.
+
+## Updates
+
+- `azimuthctl update --status` reads state; `--check` refreshes the release catalog.
+- Automatic package installs are opt-in: `auto_update: true` in config.json
+  (Python), `autoUpdate: true` in the DSH profile plugin configuration (npm).
+- Slack/QQ owners can use `!update on`, `!update every 6h`, and `!update now`.
+  Use `azimuth-task update-status --json` to inspect state with a task lease;
+  it does not modify update settings. Do not change them on the user's behalf
+  through a shell or file tool.
+- `AZIMUTHD_NO_AUTO_UPDATE=1` stops installs;
+  `AZIMUTHD_NO_UPDATE_CHECK=1` stops registry queries.

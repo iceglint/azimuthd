@@ -1,0 +1,15 @@
+{
+  "name": "trace-search",
+  "command": "trace-search",
+  "aliases": [
+    "azimuth-trace-search"
+  ],
+  "access": "private",
+  "category": "Build a local FTS5 index and search projected native trace text.",
+  "keywords": [
+    "trace-search",
+    "sync",
+    "--all"
+  ],
+  "doc": "PLUGIN.md"
+}

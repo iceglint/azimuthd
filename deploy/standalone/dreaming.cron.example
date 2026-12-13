@@ -1,0 +1,2 @@
+# Reference only. Replace both paths before manually adding this preview.
+# 0 9 * * * /path/to/venv/bin/azimuthctl dream run --config /path/to/dreaming.json session-digest --dry-run

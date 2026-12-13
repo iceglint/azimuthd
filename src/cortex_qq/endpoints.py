@@ -1,0 +1,19 @@
+"""Portable local defaults for QQ gateway and OneBot listeners.
+
+Explicit provider or group settings take precedence over deployment environment.
+The gateway is the durable inbox/outbox HTTP transport; the OneBot URL is the
+native action endpoint. They need not run on the same machine.
+"""
+import os
+
+
+def gateway_url():
+    return os.environ.get("CORTEX_QQ_GATEWAY_URL") or "http://127.0.0.1:9088"
+
+
+def onebot_http_url():
+    return os.environ.get("CORTEX_ONEBOT_HTTP_URL") or "http://127.0.0.1:3000"
+
+
+def onebot_ws_url():
+    return os.environ.get("CORTEX_ONEBOT_WS_URL") or "ws://127.0.0.1:3001/"

@@ -1,0 +1,111 @@
+name: Release checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install '.[dev,all]'
+      - run: python scripts/release_audit.py
+      - name: Test the exported public source
+        run: |
+          python scripts/export_public_snapshot.py --output "$RUNNER_TEMP/public" --tarball "$RUNNER_TEMP/public.tar.gz" --verify
+          cd "$RUNNER_TEMP/public"
+          pytest --ignore=tests/cortex/test_bwrap_sandbox.py
+      - name: Build and exercise a Core-only wheel
+        run: |
+          cd "$RUNNER_TEMP/public"
+          python -m build --wheel
+          python scripts/release_audit.py --wheel dist/*.whl --tarball "$RUNNER_TEMP/public.tar.gz"
+          python -m venv "$RUNNER_TEMP/wheel-env"
+          source "$RUNNER_TEMP/wheel-env/bin/activate"
+          pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -c 'import importlib.util as u; assert u.find_spec("slack_sdk") is None'
+          python -c 'from cortex.harness_registry import get; assert all(get(n) for n in ("codex", "claude", "agy", "dsh", "mock"))'
+          azimuthctl init --dry-run --json
+          azimuthctl init --data-dir ./demo --enable-dreaming --json
+          azimuthctl doctor --config ./demo/config.json --api-url http://127.0.0.1:1 --json
+          azimuthctl chat --config ./demo/config.json --once ping --json | python -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"] and r["text"]=="Mock (policy packs active): ping" and r["receipts"][0]["confirmed"]'
+          python -I public/scripts/smoke_install.py --output "$RUNNER_TEMP/install-smoke"
+      - name: Run installed Slack and QQ loopback checks
+        run: |
+          source "$RUNNER_TEMP/wheel-env/bin/activate"
+          cd "$RUNNER_TEMP"
+          wheels=(public/dist/*.whl)
+          pip install "${wheels[0]}[slack,qq]" 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'
+          pytest -o pythonpath= public/tests/cortex/test_slack_listener_boundary.py -k generated_slack
+          python public/scripts/smoke_qq_wheel.py "$RUNNER_TEMP/qq" public/tests/cortex/fixtures/scope_app_server.py
+  sandbox:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install bubblewrap and enable user namespaces on the disposable runner
+        run: |
+          # This sandbox job needs only Ubuntu packages. The hosted image's
+          # optional Microsoft feed has previously returned HTTP 403.
+          sudo python -c 'from pathlib import Path; [Path("/etc/apt/sources.list.d", name).unlink(missing_ok=True) for name in ("microsoft-prod.list", "microsoft.list")]'
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1 ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --version
+      - run: python -m pip install '.[dev,all]'
+      - name: Enforce the real sandbox matrix with no skips
+        run: |
+          python scripts/export_public_snapshot.py --output "$RUNNER_TEMP/public" --verify
+          cd "$RUNNER_TEMP/public"
+          pytest -rA tests/cortex/test_bwrap_sandbox.py --junitxml "$RUNNER_TEMP/sandbox.xml"
+          python - "$RUNNER_TEMP/sandbox.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+          assert cases and all(case.find("skipped") is None for case in cases), "sandbox tests may not skip"
+          print(f"{len(cases)} real sandbox checks; 0 skipped")
+          PY
+  dsh:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/dsh-plugin-azimuthd
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Test with the target DSH host libraries
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dsh-host" --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
+          DSH_RUNTIME_ROOT="$RUNNER_TEMP/dsh-host" node --test
+          npm pack --dry-run
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |-
+          docker compose run --build --rm chat | grep -F 'Mock (policy packs active): ping'
+      - run: docker compose up --build -d --wait cortex
+      - if: always()
+        run: docker compose down --volumes

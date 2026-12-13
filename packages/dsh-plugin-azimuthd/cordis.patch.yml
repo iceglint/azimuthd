@@ -1,0 +1,3 @@
+- insert:
+    - id: azimuthd
+      name: 'dsh-plugin-azimuthd'

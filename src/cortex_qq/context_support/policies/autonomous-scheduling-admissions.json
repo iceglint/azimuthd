@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "owner": "group-autonomous-scheduling",
+  "carrier_classes": [
+    "workspace_always_on",
+    "skill_routed",
+    "controller_stable",
+    "trusted_task_context",
+    "status_on_demand",
+    "record_only"
+  ],
+  "documents": [
+    {
+      "path": "autonomous-scheduling.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "GROUP-AUTONOMOUS-SCHEDULING-001",
+          "status": "active",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "carrier": "controller_stable",
+          "source_refs": [
+            "package://cortex_qq/context_support/policies/autonomous-scheduling.md"
+          ],
+          "situation": "A binding explicitly enables autonomous_scheduling for ordinary or scheduled execution.",
+          "consumer": "The group Codex model in the owner-enabled binding only.",
+          "required_behavior": "Independently decide whether and when to register once-at or periodic plans and successors using task-bound scheduling tools.",
+          "omission_consequence": "The model falsely demands a new explicit user request and cannot arrange its next execution under the accepted authorization.",
+          "scope": "Enabled group binding only; ordinary, observation and scheduled turns.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Owner revokes or changes autonomy, or the binding disables autonomous_scheduling."
+          },
+          "authority_effect": "Owner grants scheduling discretion including refusal and activation, not unrelated external actions or host/service changes.",
+          "narrower_carrier_insufficient": "Ordinary-user prompt-only text does not reach independently started scheduled threads; stable conditional policy covers both and participates in thread identity.",
+          "requires_negative_guard": true,
+          "negative_guard": {
+            "trigger": "An agent considers reviving paused/cancelled chains or using scheduling authorization for unrelated effects.",
+            "prohibited_action": "Do not recreate paused/cancelled chains or expand authorization beyond the scheduled task and bound group.",
+            "recurring_consequence": "Repeated wakes could otherwise undo user cancellation or introduce unauthorized external effects.",
+            "positive_equivalent_insufficient": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Cortex independent zero-model known-good recovery guard
+After=network.target
+
+[Service]
+Type=oneshot
+User={service_user}
+Group={service_group}
+WorkingDirectory={state_dir}
+Environment=HOME={service_home}
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=CORTEX_WATCHDOG_SOURCE_COMMIT={commit}
+ExecStart={python} {script} --config {config}
+# Recovery reuses the normal deployer and may wait for a legitimate natural drain.
+TimeoutStartSec=infinity
+UMask=0077
+StandardOutput=journal
+StandardError=journal

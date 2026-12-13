@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+# 用途：Verify Harness SPI, sandbox boundaries and the exported public package.
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[1]
+AFFECTED = (
+    'test_harness_conformance', 'test_harness_adapters', 'test_claude_harness',
+    'test_native_resume_recovery', 'test_provider_recovery', 'test_output_presentation',
+    'test_runtime_generation', 'test_stage1_generation', 'test_stage1_deploy',
+    'test_stage1_router', 'test_stage1_recovery', 'test_stage2b_managed',
+    'test_stage3a_boundaries', 'test_model_aliases', 'test_session_model_cli',
+    'test_dynamic_source_model_binding', 'test_schedule_model_choice',
+    'test_schedule_harness_independence', 'test_self_help', 'test_onboarding_and_mock',
+    'test_slack_host_model_controls', 'test_isolated_provider_fallback',
+    'test_fallback_visibility', 'test_agy_account_fallback', 'test_agy_family_fallback',
+)
+OPT_IN = (
+    'tests/cortex/test_provider_recovery.py::test_real_dsh_continues_completed_effect_from_core_without_repeating_it',
+    'tests/cortex/test_output_presentation.py::test_platform_layout_real_adapter_and_png',
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__ or 'Run isolated Harness/public gates.')
+    parser.add_argument('--mode', choices=('affected', 'public', 'all'), default='all')
+    parser.add_argument('--output', type=Path, required=True, help='Log and JUnit directory')
+    parser.add_argument('--codex-native', type=Path, help='Native Codex executable for filesystem test')
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, 'AZIMUTHD_NO_UPDATE_CHECK': '1', 'AZIMUTHD_NO_AUTO_UPDATE': '1'}
+    if args.codex_native:
+        env['CORTEX_TEST_CODEX_NATIVE'] = str(args.codex_native.resolve(strict=True))
+    results = {}
+
+    def run(name, command, *, cwd=ROOT, run_env=None):
+        started = time.monotonic()
+        print(f'Running {name}', flush=True)
+        with (output / f'{name}.log').open('w') as log:
+            proc = subprocess.run(command, cwd=cwd, env=run_env or env,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        results[name] = {'returncode': proc.returncode, 'seconds': round(time.monotonic() - started, 2)}
+        print(f'{name} exit={proc.returncode} ({results[name]["seconds"]}s)', flush=True)
+        return proc.returncode == 0
+
+    def tests(name, files, *, cwd=ROOT, run_env=None, extra=(), python=sys.executable):
+        report = output / f'{name}.xml'
+        ok = run(name, [python, '-m', 'pytest', '-ra', *files, *extra,
+                        '--junitxml', str(report)], cwd=cwd, run_env=run_env)
+        if report.exists():
+            cases = ElementTree.parse(report).findall('.//testcase')
+            counts = {tag: sum(case.find(tag) is not None for case in cases)
+                      for tag in ('failure', 'error', 'skipped')}
+            results[name].update(tests=len(cases), **counts)
+            if not cases or (name == 'bwrap' and counts['skipped']):
+                results[name]['returncode'] = 1
+                print(f'{name} requires nonempty cases; bwrap also requires zero skips', flush=True)
+                ok = False
+        return ok
+
+    if args.mode in ('affected', 'all'):
+        tests('affected', [f'tests/cortex/{name}.py' for name in AFFECTED],
+              extra=[f'--deselect={name}' for name in OPT_IN])
+    if args.mode in ('public', 'all'):
+        # The archive/export is disposable. Only compact evidence is retained.
+        with tempfile.TemporaryDirectory(prefix='azimuth-harness-ci-') as scratch:
+            scratch = Path(scratch)
+            public = scratch / 'public'
+            archive = scratch / 'public.tar.gz'
+            exported = run('export', [sys.executable, 'scripts/export_public_snapshot.py',
+                           '--output', str(public), '--tarball', str(archive), '--verify'])
+            if exported:
+                public_env = {**env, 'PYTHONPATH': str(public / 'src')}
+                run('source-audit', [sys.executable, 'scripts/release_audit.py',
+                                    '--tarball', str(archive)], cwd=public, run_env=public_env)
+                tests('bwrap', ['tests/cortex/test_bwrap_sandbox.py'], cwd=public, run_env=public_env)
+                if run('wheel-build', [sys.executable, '-m', 'build', '--wheel'], cwd=public):
+                    wheel, = (public / 'dist').glob('*.whl')
+                    # CI installs the candidate before testing, including its
+                    # console scripts. Match that without changing shared Python.
+                    testing = scratch / 'testing'
+                    if run('test-venv', [sys.executable, '-m', 'venv', '--system-site-packages', str(testing)]):
+                        test_python = str(testing / 'bin/python')
+                        if run('test-install', [test_python, '-m', 'pip', 'install', '--no-deps', str(wheel)]):
+                            installed = subprocess.check_output(
+                                [test_python, '-c', 'import sysconfig; print(sysconfig.get_path("purelib"))'],
+                                text=True).strip()
+                            test_env = {**public_env, 'PATH': str(testing / 'bin') + os.pathsep + env.get('PATH', ''),
+                                        'AZIMUTH_TEST_INSTALLED_PATH': installed,
+                                        'AZIMUTH_WHEEL_BIN': str(testing / 'bin')}
+                            tests('public', ['tests/cortex'], cwd=public, run_env=test_env, python=test_python)
+                    run('wheel-audit', [sys.executable, 'scripts/release_audit.py',
+                                       '--wheel', str(wheel)], cwd=public, run_env=public_env)
+                    venv = scratch / 'venv'
+                    if run('venv', [sys.executable, '-m', 'venv', str(venv)]):
+                        python = str(venv / 'bin/python')
+                        if run('wheel-install', [python, '-m', 'pip', 'install', str(wheel)]):
+                            clean_env = {key: value for key, value in env.items() if key != 'PYTHONPATH'}
+                            run('wheel-registry', [python, '-c',
+                                'import importlib.util as u; from cortex.harness_registry import get; '
+                                'assert u.find_spec("slack_sdk") is None; '
+                                'assert all(get(n) for n in ("codex","claude","agy","dsh","mock"))'],
+                                cwd=scratch, run_env=clean_env)
+                            cli = str(venv / 'bin/azimuthctl')
+                            run('wheel-init', [cli, 'init', '--data-dir', str(scratch / 'state'),
+                                              '--enable-dreaming', '--json'], cwd=scratch, run_env=clean_env)
+                            config = str(scratch / 'state/config.json')
+                            run('wheel-doctor', [cli, 'doctor', '--config', config, '--api-url',
+                                                'http://127.0.0.1:1', '--json'], cwd=scratch, run_env=clean_env)
+                            if run('wheel-chat', [cli, 'chat', '--config', config, '--once', 'ping', '--json'],
+                                   cwd=scratch, run_env=clean_env):
+                                reply = json.loads((output / 'wheel-chat.log').read_text())
+                                assert reply['ok'] and reply['text'] == 'Mock (policy packs active): ping'
+                                assert reply['receipts'][0]['confirmed']
+    (output / 'summary.json').write_text(json.dumps(results, indent=2) + '\n')
+    return int(any(result['returncode'] for result in results.values()))
+
+
+if __name__ == '__main__':
+    sys.exit(main())
