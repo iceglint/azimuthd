@@ -1,5 +1,4 @@
-"""Compatibility import for existing integrations; retire with the 0.8 namespace cleanup."""
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-from .actor_trust import C2C_PROVENANCES
-
-__all__ = ['C2C_PROVENANCES']
+forward(__name__, 'azimuthd.core.slack_identity')

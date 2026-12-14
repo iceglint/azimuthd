@@ -72,8 +72,8 @@
       "team_id": "T00000000",
       "legacy_db": "/absolute/existing/slack/state.sqlite3",
       "image_inputs_dir": "/absolute/existing/slack/image-inputs",
-      "factory": "cortex_slack.provider:create_provider",
-      "binding_factory": "cortex_slack.bindings:create_bindings"
+      "factory": "azimuthd.surfaces.slack.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.slack.bindings:create_bindings"
     },
     "qq": {
       "base_url": "http://127.0.0.1:9088",
@@ -84,8 +84,8 @@
       "registry_file": "/absolute/existing/controller-registry.json",
       "legacy_db": "/absolute/existing/qq/audit.sqlite3",
       "bot_user_id": "EXISTING_BOT_QQ_ID",
-      "factory": "cortex_qq.provider:create_provider",
-      "binding_factory": "cortex_qq.bindings:create_bindings"
+      "factory": "azimuthd.surfaces.qq.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.qq.bindings:create_bindings"
     }
   },
   "ingress": {
@@ -100,7 +100,7 @@
       ],
       "legacy_db": "/absolute/existing/slack/state.sqlite3",
       "image_inputs_dir": "/absolute/existing/slack/image-inputs",
-      "entrypoint": "cortex_slack.ingress:run"
+      "entrypoint": "azimuthd.surfaces.slack.ingress:run"
     },
     "qq": {
       "platform": "qq",
@@ -120,25 +120,25 @@
           "admin_ids": []
         }
       ],
-      "entrypoint": "cortex_qq.ingress:run"
+      "entrypoint": "azimuthd.surfaces.qq.ingress:run"
     }
   },
   "components": {
     "qq": {
-      "control_presenter": "cortex_qq.commands:present",
-      "context_provider": "cortex_qq.context:sections"
+      "control_presenter": "azimuthd.surfaces.qq.commands:present",
+      "context_provider": "azimuthd.surfaces.qq.context:sections"
     },
     "slack": {
-      "control_presenter": "cortex_slack.commands:present",
-      "turn_executor": "cortex.goals:GoalExecutor",
-      "goal_provider": "cortex_slack.goals:GoalPolicy"
+      "control_presenter": "azimuthd.surfaces.slack.commands:present",
+      "turn_executor": "azimuthd.core.goals:GoalExecutor",
+      "goal_provider": "azimuthd.surfaces.slack.goals:GoalPolicy"
     }
   },
   "entrypoints": {
-    "qq-private": "cortex_qq.service:run_private",
-    "qq-public": "cortex_qq.service:run_public",
-    "activity": "cortex_qq.service:run_activity",
-    "slack": "cortex_slack.service:run",
-    "host:slack": "cortex_slack.service:run"
+    "qq-private": "azimuthd.surfaces.qq.service:run_private",
+    "qq-public": "azimuthd.surfaces.qq.service:run_public",
+    "activity": "azimuthd.surfaces.qq.service:run_activity",
+    "slack": "azimuthd.surfaces.slack.service:run",
+    "host:slack": "azimuthd.surfaces.slack.service:run"
   }
 }

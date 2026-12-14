@@ -41,7 +41,7 @@ def program_write(path, text):
 
 
 async def deploy(row, core, state):
-    from cortex_qq.configs import ControllerConfig
+    from azimuthd.surfaces.qq.configs import ControllerConfig
     source = Path(row['config']); config = ControllerConfig.load(source)
     if any(b.is_public for b in config.bindings.values()):
         raise ValueError('public binding is outside this private rollout')
@@ -74,7 +74,7 @@ async def deploy(row, core, state):
             atomic(source, json.dumps(raw, ensure_ascii=False, indent=2) + '\n')
             command = (f"/usr/bin/env CONTROLLER_EXECUTION_BUDGET_REQUIRED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 "
                 f"QQ_AGENT_CONTROLLER_RELEASE_ID=cortex-{record['source_commit'][:12]} PYTHONPATH={core['checkout']}/src "
-                f"{core['python']} -m cortex.cli host --platform qq --config {state}/config.json --host-config {source}")
+                f"{core['python']} -m azimuthd.core.cli host --platform qq --config {state}/config.json --host-config {source}")
             text = re.sub(r'^command\s*=.*$', 'command = ' + command, previous, flags=re.M)
             text = re.sub(r'^directory\s*=.*$', 'directory = ' + core['checkout'], text, flags=re.M)
             program_write(unit, text)

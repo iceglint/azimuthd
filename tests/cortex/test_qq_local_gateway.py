@@ -505,7 +505,7 @@ async def test_dns_cannot_send_media_requests_to_private_addresses(monkeypatch):
 
 
 async def test_silk_dependency_missing_has_explicit_error(tmp_path, monkeypatch):
-    monkeypatch.setattr("cortex_qq.local_gateway_media.importlib.util.find_spec", lambda _: None)
+    monkeypatch.setattr("azimuthd.core.files.silk.importlib.util.find_spec", lambda _: None)
     with pytest.raises(GatewayError, match="silk_decoder_unavailable"):
         await voice_wav(b"\x02#!SILK_V3", 4096, 1, tmp_path)
 

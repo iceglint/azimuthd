@@ -21,7 +21,7 @@ and scheduler examples are optional and are not needed for a new wheel setup.
 | --- | --- | --- |
 | Built-in QQ | OneBot bridge → `azimuth-qq-gateway` → `azimuthctl service` → `azimuthctl workers` → `azimuthctl qq-private` and/or `qq-public` | Gateway WS connected; Core and selected host `/health`; fresh `workers-health.json`; `!help` reply and confirmed receipt. [Complete QQ steps](../../docs/qq-adapter.md). |
 | External QQ gateway | Existing gateway and the matching independent OneBot listener → service → workers → selected QQ hosts | Keep existing subscriptions and credentials; don't start the built-in gateway for those routes. |
-| Slack | Configure Socket Mode and one route → `python -m cortex_input.daemon slack --config …` → service → workers → `azimuthctl slack --config … --host-config …` | Listener connected, host and Core healthy, and `!help` in the configured channel. [Slack configuration](../standalone/README.md). |
+| Slack | Configure Socket Mode and one route → `python -m azimuthd.surfaces.listener_cli slack --config …` → service → workers → `azimuthctl slack --config … --host-config …` | Listener connected, host and Core healthy, and `!help` in the configured channel. [Slack configuration](../standalone/README.md). |
 
 Pass the same `--config /var/lib/azimuthd/config.json` to the Azimuthd
 processes. The unit files are edits-first examples (strip the `.example`

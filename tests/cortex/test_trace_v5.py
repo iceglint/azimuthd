@@ -23,7 +23,10 @@ def trace_env(tmp_path):
     db = tmp_path / 'trace.sqlite3'
 
     def run(tool, *args, status=0, extra=None):
-        result = subprocess.run([sys.executable, '-m', 'azimuthd_tools.' + tool, '--db', str(db), *map(str, args)],
+        result = subprocess.run([sys.executable, '-c',
+                                 f'from azimuthd.tools.{tool} import main; import sys; '
+                                 'sys.exit(main(sys.argv[1:],_legacy_reader=True))',
+                                 '--db', str(db), *map(str, args)],
                                 cwd=repo, env={**env, **(extra or {})}, capture_output=True, text=True, timeout=30)
         assert result.returncode == status, (result.stdout, result.stderr)
         return result.stdout

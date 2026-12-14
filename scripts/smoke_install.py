@@ -4,6 +4,7 @@ import argparse
 import asyncio
 from contextlib import closing
 from importlib import import_module
+from importlib.metadata import version
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     modules = (
+        'azimuthd.core', 'azimuthd.core.native_mcp_config', 'azimuthd.core.session_instructions',
         'cortex', 'cortex.native_mcp_config', 'cortex.session_instructions',
         'cortex.egress.native_progress', 'cortex.runtime.memory_events',
         'cortex_slack.config_path',
@@ -29,8 +31,26 @@ def main():
         assert path.is_relative_to(Path(sys.prefix).resolve()), (name, path, sys.prefix)
         origins[name] = str(path)
 
+    assert import_module('cortex.store') is import_module('azimuthd.core.store')
+    tool_env = {key: value for key, value in os.environ.items()
+                if not key.startswith(('AZIMUTH_', 'CORTEX_')) and key != 'PYTHONPATH'}
+    bindir = Path(sys.executable).parent
+    for tool in ('code-view', 'data-peek', 'run-compact', 'ro-sql', 'safe-rm', 'doc-view',
+                 'trace-view', 'trace-search', 'md-render'):
+        for name in (tool, 'azimuth-' + tool):
+            result = subprocess.run([str(bindir / name), '--help'], capture_output=True, text=True, env=tool_env)
+            assert result.returncode == 0 and 'usage:' in (result.stdout + result.stderr).lower(), (name, result)
+    for name in ('azimuthctl', 'cortexctl'):
+        result = subprocess.run([str(bindir / name), '--version'], capture_output=True, text=True, env=tool_env)
+        assert result.returncode == 0 and version('azimuthd') in result.stdout and 'DeprecationWarning' not in result.stdout
+    for name in ('azimuth-task', 'cortex-task'):
+        result = subprocess.run([str(bindir / name), '--help'], capture_output=True, text=True, env=tool_env)
+        assert result.returncode == 0 and 'usage:' in result.stdout.lower(), (name, result)
+
     for selection in ('default', 'none'):
-        env = {**os.environ, 'AZIMUTHD_NO_UPDATE_CHECK': '1', 'AZIMUTHD_NO_AUTO_UPDATE': '1'}
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(('AZIMUTH_', 'CORTEX_'))}
+        env.update(AZIMUTHD_NO_UPDATE_CHECK='1', AZIMUTHD_NO_AUTO_UPDATE='1')
         env.pop('PYTHONPATH', None)
         env.pop('AZIMUTHD_PLUGINS', None)
         if selection == 'none':
@@ -38,7 +58,7 @@ def main():
         state = output / selection
 
         def command(*arguments):
-            result = subprocess.run([sys.executable, '-I', '-m', 'cortex.cli', *map(str, arguments)],
+            result = subprocess.run([sys.executable, '-I', '-m', 'azimuthd.core.cli', *map(str, arguments)],
                                     cwd=output, env=env, capture_output=True, text=True)
             assert result.returncode == 0, (arguments, result.stdout, result.stderr)
             return json.loads(result.stdout)

@@ -1,0 +1,29 @@
+{
+  "aliases": {
+    "cortex_slack.transport_service:slack": "cortex_slack.ingress:run",
+    "cortex_slack.learning.profile_preferences": "cortex_plugins.preferences.profiles",
+    "cortex_slack.preference_context": "cortex_plugins.preferences.profiles",
+    "cortex_qq.transport_service:qq": "cortex_qq.ingress:run",
+    "cortex.intake:run": "cortex.ingress.service:run"
+  },
+  "default_presenters": {
+    "slack": "cortex_slack.commands:present",
+    "qq": "cortex_qq.commands:present"
+  },
+  "field_rewrites": {
+    "inbound_control_handler": {
+      "cortex_slack.commands:handle": {
+        "defaults": {"control_presenter": "cortex_slack.commands:present"}
+      },
+      "cortex_slack.adapter.commands:handle": {
+        "defaults": {"control_presenter": "cortex_slack.commands:present"}
+      }
+    },
+    "turn_executor": {
+      "cortex_slack.goals:GoalExecutor": {
+        "value": "cortex.goals:GoalExecutor",
+        "defaults": {"goal_provider": "cortex_slack.goals:GoalPolicy"}
+      }
+    }
+  }
+}

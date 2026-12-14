@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.0
+
+- Reorganized the runtime into seven modules (`core`, `router`, `im`, `surfaces`, `harnesses`, `plugins`, and `tools`) with enforced one-way dependencies and compatibility shims for the 0.8.0 transition.
+- Added a dedicated zero-LLM conversation history store (`qa.sqlite3` and `azimuth-history`), lazy voice transcription, external harness I/O importers, configurable retention for managed tool traces and queue records (30 days by default), and a `surface_display` event stream.
+- Made trust lineage forward-monotonic, added the Core read-only `Grant` and `standing_grants` protocol, and defined a passive `ApprovalBroker` boundary for Surfaces.
+- Added five semantic model roles in `routes.json`, domain-scoped `LivePolicy` enforcement, and native audio input negotiation for AGY and Codex.
+- Replaced cross-driver `base.md` passthrough with seven additive bilingual policy packs. Added four-axis preference projection, authorized on-demand `pref-read`, and `azimuthctl inspect prompt`.
+
 ## v0.7.5
 
 - Added explicit model fallback rules with zero implicit switching, including `fallback_rules`, per-route and per-model `no_fallback`, isolated custom-provider pools, same-model credential rotation, and unified `azimuthctl inspect` visibility.

@@ -14,8 +14,8 @@ for candidate_src in (
         sys.path.insert(0, str(candidate_src))
 
 from slack_sdk import WebClient
-from cortex_plugins.preferences import profiles
-from cortex.paths import config_dir, resolve_cortex_config_path, resolve_state_dir
+from azimuthd.plugins.preferences import profiles
+from azimuthd.core.paths import config_dir, resolve_cortex_config_path, resolve_state_dir
 
 os.umask(0o077)
 
@@ -90,7 +90,7 @@ cfg["providers"]["slack"]["team_id"] = team_id
 cfg["providers"]["slack"]["credential_file"] = str(env_path)
 
 
-from cortex_slack.settings import config_path
+from azimuthd.surfaces.slack.settings import config_path
 spath = config_path(cfg["providers"]["slack"])
 scfg = json.loads(spath.read_text())
 scfg["team_id"] = team_id
@@ -106,7 +106,7 @@ pref = json.loads(ppath.read_text())
 pref["team_id"] = team_id
 pref["owner_user_id"] = owners[0]
 profiles.validate(pref)
-from cortex.files import atomic_write_json
+from azimuthd.core.files import atomic_write_json
 import tempfile
 env_path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
 with tempfile.NamedTemporaryFile(mode="w", dir=env_path.parent, delete=False) as stream:

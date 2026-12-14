@@ -52,7 +52,7 @@ test('read-only tool uses one cached npm request, combines PyPI and reports vers
     if (req.url === '/' + pkg) {
       npm++
       res.end(JSON.stringify({ versions: { '0.3.0': {}, '0.4.0-rc.1': {} } }))
-    } else if (req.url === '/cortex/v1/update') {
+    } else if (req.url === '/v1/update') {
       assert.equal(req.headers['x-cortex-task'], 'test-lease')
       res.end(JSON.stringify({ current: '0.2.0', latest_pypi: '0.3.0' }))
     } else {

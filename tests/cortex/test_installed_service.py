@@ -44,7 +44,7 @@ def test_extension_compatible_release_segment_loads(monkeypatch, core_version,
     monkeypatch.setattr(extensions, '__version__', core_version)
     module = ModuleType('sample_extension')
     module.CORE_VERSION = core_version if version_field == 'binding' else compatible_version
-    monkeypatch.setattr(extensions, 'import_module', lambda _: module)
+    monkeypatch.setattr(extensions, 'import_component', lambda _: module)
     binding_version = compatible_version if version_field == 'binding' else core_version
     config = {'extensions': {'sample': {'module': module.__name__, 'version': binding_version}}}
 
@@ -62,7 +62,7 @@ def test_extension_rejects_invalid_or_incompatible_release_segment(
     monkeypatch.setattr(extensions, '__version__', '0.4.1')
     module = ModuleType('sample_extension')
     module.CORE_VERSION = candidate_version if version_field == 'module' else '0.4.1'
-    monkeypatch.setattr(extensions, 'import_module', lambda _: module)
+    monkeypatch.setattr(extensions, 'import_component', lambda _: module)
     binding_version = candidate_version if version_field == 'binding' else '0.4.1'
     config = {'extensions': {'sample': {'module': module.__name__, 'version': binding_version}}}
 
@@ -79,7 +79,7 @@ def test_extension_rejects_cross_major_for_core_one_plus(monkeypatch, candidate_
     monkeypatch.setattr(extensions, '__version__', '1.2.3')
     module = ModuleType('sample_extension')
     module.CORE_VERSION = candidate_version if version_field == 'module' else '1.2.3'
-    monkeypatch.setattr(extensions, 'import_module', lambda _: module)
+    monkeypatch.setattr(extensions, 'import_component', lambda _: module)
     binding_version = candidate_version if version_field == 'binding' else '1.2.3'
     config = {'extensions': {'sample': {'module': module.__name__, 'version': binding_version}}}
 

@@ -20,6 +20,11 @@ def sample(tmp_path, exporter, monkeypatch):
     source.mkdir()
     contents = {
         'pyproject.toml': '[project]\nversion = "0.1.0"\n',
+        # The fixture is a public source tree, including the real one-way
+        # compatibility form checked by the release auditor.
+        **{name: (Path(__file__).resolve().parents[2] / name).read_text()
+           for name in ('src/cortex/cli.py', 'src/azimuthd/_legacy.py')},
+        'src/azimuthd/core/_compat_selectors.json': json.dumps({'cortex.cli': 'azimuthd.core.cli'}),
         '.github/workflows/ci.yml': (
             'on: push\njobs:\n  smoke:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n'
         ),
@@ -55,6 +60,7 @@ def test_export_contains_only_public_files_and_no_prior_history(tmp_path, export
     monkeypatch.setenv('GIT_DIR', str(sample / '.git'))
     monkeypatch.setenv('GIT_INDEX_FILE', str(sample / '.git/index'))
     result = exporter.command(options(out, tarball=archive, verify=True, init_orphan_git=True))
+    assert result['ok'], result['findings']
     assert exporter.git(out, 'show', '-s', '--format=%an <%ae> / %cn <%ce>') == (
         b'Release Maintainer <maintainer@example.org> / Release Maintainer <maintainer@example.org>\n'
     )
@@ -81,7 +87,7 @@ def commit(exporter, repo):
                  '-c', 'commit.gpgSign=false', 'commit', '-m', 'Fixture revision')
 
 
-@pytest.mark.parametrize('file', ['README.zh.md', '.github/workflows/ci.yml', 'src/cortex/cli.py'])
+@pytest.mark.parametrize('file', ['README.zh.md', '.github/workflows/ci.yml', 'src/azimuthd/core/cli.py'])
 def test_any_leak_blocks_all_export_outputs(tmp_path, exporter, sample, file):
     (sample / file).write_text('# /home/' 'operator/example\n')
     commit(exporter, sample)

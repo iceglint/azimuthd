@@ -1,13 +1,4 @@
-"""Native systemd readiness for stable source owners, no runtime/Core coupling."""
-import os
-import socket
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def notify_ready():
-    address = os.environ.get('NOTIFY_SOCKET')
-    if address:
-        if address.startswith('@'):
-            address = '\0' + address[1:]
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
-            channel.connect(address)
-            channel.sendall(b'READY=1')
+forward(__name__, 'azimuthd.core.input_transport.service')

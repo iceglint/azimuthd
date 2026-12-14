@@ -4,10 +4,10 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
-from cortex.atomic_config import write_json
-from cortex.config_guard import require_service_user
-from cortex_slack.bindings import SlackBindings
-from cortex.store import Store
+from azimuthd.core.atomic_config import write_json
+from azimuthd.core.config_guard import require_service_user
+from azimuthd.surfaces.slack.bindings import SlackBindings
+from azimuthd.core.store import Store
 
 
 def prepare(path,runtime,*,check_unit=True,cli_only=False):
@@ -16,15 +16,15 @@ def prepare(path,runtime,*,check_unit=True,cli_only=False):
         state=subprocess.run(['systemctl','show','cortex-slack.service','-p','ActiveState','--value'],capture_output=True,text=True,check=True).stdout.strip()
         if state not in ('inactive','failed'):raise RuntimeError('old Slack writer must stop for the bounded cutover')
     root=json.loads(Path(path).read_text());cfg=json.loads((runtime/'config.json').read_text())
-    from cortex_slack.ops.entrypoints import reconcile_cli
-    from cortex_slack.runtime_paths import PROJECT_DATA
+    from azimuthd.surfaces.slack.ops.entrypoints import reconcile_cli
+    from azimuthd.surfaces.slack.runtime_paths import PROJECT_DATA
     catalog_root=Path(__file__).resolve().parents[2]
     links=reconcile_cli(runtime,root['checkout'],PROJECT_DATA,catalog_root=catalog_root)
     if cli_only:return {'ok':True,**links}
     moved=links['retargeted']
     cfg.update(native_c2c=True,native_cortex=True)
     write_json(runtime/'config.json',cfg)
-    root.setdefault('components',{}).setdefault('slack',{}).update(context_provider='cortex_slack.context:sections')
+    root.setdefault('components',{}).setdefault('slack',{}).update(context_provider='azimuthd.surfaces.slack.context:sections')
     write_json(path,root)
     core=Store(root['db_path']);bindings=SlackBindings(core,runtime/'config.json',root=root)
     count=0

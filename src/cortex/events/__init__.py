@@ -1,8 +1,4 @@
-"""Publish durable facts and their deliveries without a second execution path."""
-from .routing import InboxInput, publish
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-__all__ = ['InboxInput', 'publish']
-
-from .sdk import EventClient, publish_local_event
-
-__all__ += ['EventClient', 'publish_local_event']
+__getattr__, __dir__ = package(__name__, 'azimuthd.core.events')

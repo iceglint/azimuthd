@@ -14,7 +14,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from cortex.rendering.service_assets import app as service
+from azimuthd.core.rendering.service_assets import app as service
 
 
 REAL_BROWSER = os.environ.get("RENDER_SERVICE_REAL_BROWSER_TEST") == "1"

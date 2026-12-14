@@ -1,0 +1,15 @@
+{
+  "name": "trace-search",
+  "command": "trace-search",
+  "aliases": [
+    "azimuth-trace-search"
+  ],
+  "access": "private",
+  "category": "Search durable local conversation history without opening native logs.",
+  "keywords": [
+    "trace-search",
+    "query",
+    "history"
+  ],
+  "doc": "PLUGIN.md"
+}

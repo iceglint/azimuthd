@@ -1,5 +1,6 @@
 """Public regressions for runtime continuity and delivery custody."""
 import asyncio
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -287,13 +288,15 @@ async def test_host_workspace_media_roots_at_admission_and_upload(store, tmp_pat
 
 
 
-def test_owner_integration_reuses_upstream_snapshot_only_within_one_check(store):
+def test_owner_integration_reads_only_forward_authority(store):
     from cortex.contracts import TurnResult
     from cortex.actor_trust import owner_integration_turn
 
     origin, dest = (session(store, sid) for sid in ('origin', 'dest'))
     part = Part('text', text='fixture')
     store.ingest('origin', 'owner', (part,), actor='owner')
+    source = store.take_box(origin.session_id)
+    store.fail_turn(source.turn_id, {"code": "test_finished"})
 
     def complete(key, kind, context=None):
         store.ingest('dest', key, (part,), kind=kind, source_context=context)
@@ -304,28 +307,26 @@ def test_owner_integration_reuses_upstream_snapshot_only_within_one_check(store)
 
     def relay(key):
         did = Egress(store).send('origin', key, dest.target, (part,), mode='c2c')
-        complete(key, 'c2c', {'delivery_id': did, 'c2c_provenance': 'unverified'})
+        complete(key, 'c2c', {'delivery_id': did, 'c2c_provenance': json.loads(store.delivery(did)['request'])['c2c_provenance']})
 
     relay('one')
     relay('two')
     turn = complete('wake', 'automatic')
 
-    # Both receipts have different send times but the same visible Owner
-    # frontier. Integration must read that upstream inbox just once.
+    # A current authority check does not read historical inbox/delivery edges.
     statements = []
     store.db.set_trace_callback(statements.append)
     try:
         assert owner_integration_turn(store, dest, turn)
     finally:
         store.db.set_trace_callback(None)
-    reads = [stmt for stmt in statements if stmt.startswith('SELECT rowid,created,kind,')
-             and "session_id='origin'" in stmt]
-    assert len(reads) == 1
+    assert not any('FROM inbox' in stmt or 'FROM deliveries' in stmt for stmt in statements)
 
     store.ingest('origin', 'collaborator', (part,), actor='guest')
+    store.take_box(origin.session_id)
     relay('three')
     assert not owner_integration_turn(store, dest, complete('wake-again', 'automatic'))
-    assert owner_integration_turn(store, dest, turn)  # no later input at the old cutoff
+    assert not owner_integration_turn(store, dest, turn)  # the session cannot regain trust
 
 
 @pytest.mark.asyncio

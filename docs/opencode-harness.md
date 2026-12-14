@@ -103,7 +103,9 @@ Core events. The adapter checks the actual response model. Provider errors
 retain their classification in the independent `opencode:<provider>`
 availability domain.
 
-Pending native permission requests are declined with feedback to the model
+In `workspace-write`, the Core approval broker can relay native permission
+requests to the verified Owner. OpenCode receives only a one-time decision.
+Without an approved relay the request is declined with feedback to the model
 and a Core status event. `opencode_permissions` accepts native ordered
 `{action, resource, effect}` rules. For files inside the working directory,
 resources use relative paths such as `secret.txt`. `danger-full-access`

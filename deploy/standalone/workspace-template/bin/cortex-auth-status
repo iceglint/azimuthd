@@ -70,7 +70,7 @@ def _pid_alive(pid: int) -> bool:
 
 
 def inspect_status(config_path: Path) -> dict:
-    from cortex.paths import (
+    from azimuthd.core.paths import (
         resolve_agy_cli_dir,
         resolve_agy_executable,
         resolve_codex_executable,
@@ -201,7 +201,7 @@ def inspect_status(config_path: Path) -> dict:
 
 def main() -> int:
     p = argparse.ArgumentParser(description='只读检查本机 DSH/Codex/AGY 凭据就绪状态、待完成登录会话与频道默认模型')
-    from cortex.paths import resolve_cortex_config_path
+    from azimuthd.core.paths import resolve_cortex_config_path
     p.add_argument('--config', default=str(resolve_cortex_config_path()), help='Cortex 主配置文件路径')
     args = p.parse_args()
     print(json.dumps(inspect_status(Path(args.config)), ensure_ascii=False, indent=2))

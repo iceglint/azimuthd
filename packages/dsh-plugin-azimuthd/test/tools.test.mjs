@@ -57,7 +57,7 @@ test('online health fallback, status summary and missing CLI; offline remains ac
     hits.push(req.url)
     const body = {
       '/health': { ok: true, service: 'cortex' },
-      '/cortex/v1/status': { adapters: ['slack'], workspaces: ['project'] },
+      '/v1/status': { adapters: ['slack'], workspaces: ['project'] },
     }[req.url]
     res
       .writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' })
@@ -77,7 +77,7 @@ test('online health fallback, status summary and missing CLI; offline remains ac
   assert.equal(r.installed, false)
   assert.deepEqual(r.adapters, ['mock', 'slack'])
   assert.deepEqual(r.workspaces, [dir, 'project'])
-  assert(hits.includes('/cortex/v1/health'))
+  assert(hits.includes('/v1/health'))
   assert.equal((await status({}, {}, signal)).alive, false)
   assert.equal((await setup({}, {}, signal)).install_required, true)
 })

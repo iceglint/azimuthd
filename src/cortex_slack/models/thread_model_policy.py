@@ -1,18 +1,4 @@
-"""Compatibility for older callers completing an in-memory model selection.
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-Historical policy files are imported only by cortex.route_migration. This
-module neither opens them nor stores new thread bindings.
-"""
-from cortex_harness.availability import default_agy_model
-from cortex_harness.dsh_provider import DEFAULT_DSH_MODEL
-
-
-def complete(cfg, route):
-    result = dict(route)
-    backend = result['backend']
-    default = (cfg.get('model') if backend == 'codex' else
-               DEFAULT_DSH_MODEL if backend == 'dsh' else default_agy_model(cfg))
-    result.setdefault('model', default or 'default')
-    if backend == 'codex' and cfg.get('effort'):
-        result.setdefault('effort', cfg['effort'])
-    return result
+forward(__name__, 'azimuthd.surfaces.slack.models.thread_model_policy')

@@ -1,22 +1,24 @@
-# 策略包（Policy Packs）
+# 内置策略包
 
-[English](policy-packs.md) · [中文文档目录](README.zh.md)
+[English](policy-packs.md) · [中文目录](README.zh.md)
 
-策略包是随版本发布的指导，不是从用户交互中收集的偏好，也不会授予使用工具或访问受保护工作区的权限。
+策略包只追加到用户前缀，不替换驱动原生模板，也不赋予工具、文件、数据或投递权限。Codex 的专用基础文件不会交给其他驱动。
 
-| ID | 指导内容 |
-| --- | --- |
-| `general` | 新安装默认：查证事实、守住范围、交付可用结果。 |
-| `developer` | 显式启用软件研发和实验方法（保留原四个策略包的内容）。 |
-| `execution-closure` | 验证用户实际收到的结果，并完成已授权的工作。 |
-| `epistemic-probing` | 自行查清可核实的事实，只在真正需要用户决策时提问。 |
-| `constraint-hierarchy` | 区分不可变约束与可调整的实现选择。 |
-| `delivery-readability` | 使交付格式和会话位置符合实际接收方的需要。 |
+普通会话默认使用 `general`；受信工程绑定加 `developer`；启用多 Agent 的工作流按真实职责选 `role-lead`、`role-worker` 或 `role-review`，solo 匹配前两者。共享群扩展有实际启用的共享目的地时，共享前台选 `public-group-runtime`，经核验的 Owner 私域管理会话选 `public-group-ops`。隔离审稿只追加通用、审稿及可选工程包和独立的审阅权限说明，不读业务偏好；须使用不含业务提示词或工具配置的原生审稿配置。
 
 ```sh
 azimuthctl packs list --json
-azimuthctl packs render execution-closure
-azimuthctl init --data-dir ./demo --policy-pack execution-closure --policy-pack delivery-readability
+azimuthctl packs render general developer --locale zh
+azimuthctl inspect prompt SESSION_ID --config ./demo/config.json --json
 ```
 
-路由可以指定有序列表、`"default"`、`"all"` 或 `"none"`；空列表也会禁用策略包。优先级依次是路由、平台默认、全局默认。从路由删除选择器后，下一次绑定刷新会从会话中移除这一显式配置。现有显式配置与隔离规则仍然适用；隔离的提示上下文不会注入策略包。
+`inspect session` 也能查看同一装配视图。预测、驱动发送、确认消费分别报告，无证据则标未知。共享前台、任务内自省和不存在会话得到同形的不可用答复。旧四包完整选择兼容映射到自动集合，部分选择可先看映射再选新 ID。显式 `none` 或空列表仍停用；独立旧工程手册不作为四包别名。
+
+偏好库保留完整 `text`：热规则可注入 `summary`，索引只放单行场景名词 `trigger`，冷规则不投影；能力与角色只过滤投影，不增加权限。根据当前任务显示的层、ID 和版本按需读取：
+
+```sh
+pref-read global/example-rule --revision 7
+azimuth-pref-read channel:CEXAMPLE/example-rule --revision 7 --json
+```
+
+只在当前租约、同一可见域、同一版本内读已投影规则。裸 ID 必须唯一。默认 stdout 只有完整原文，失败只走 stderr；原生客户端可调用 `preference_read`。没有冷读入口的客户端先不要迁索引，版本变化时先刷新投影。

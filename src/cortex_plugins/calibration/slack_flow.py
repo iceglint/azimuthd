@@ -1,5 +1,4 @@
-"""Compatibility entrypoint for the shared IM calibration flow."""
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-from .im_flow import control, has_draft
-
-__all__ = ['control', 'has_draft']
+forward(__name__, 'azimuthd.plugins.calibration.slack_flow')

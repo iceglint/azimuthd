@@ -1,5 +1,4 @@
-"""Original QQ media vocabulary for the shared read-only importer."""
-class Source:
-    def media_references(self,inbound):
-        from cortex_qq.protocol.attachments import history_media_references
-        return history_media_references(inbound)
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
+
+forward(__name__, 'azimuthd.surfaces.qq.migration')

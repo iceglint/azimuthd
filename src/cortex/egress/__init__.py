@@ -1,13 +1,4 @@
-"""Cortex output: durable semantic delivery and transient latest-state activity."""
-from .service import Egress
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-__all__ = ['Egress', 'Delivery', 'OutputProcessor']
-
-def __getattr__(name):
-    if name == 'Delivery':
-        from .delivery import Delivery
-        return Delivery
-    if name == 'OutputProcessor':
-        from .output import OutputProcessor
-        return OutputProcessor
-    raise AttributeError(name)
+__getattr__, __dir__ = package(__name__, 'azimuthd.core.egress')

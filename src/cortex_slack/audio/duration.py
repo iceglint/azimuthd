@@ -1,11 +1,4 @@
-"""One integer-second budget convention for metadata, decoding and watchdogs."""
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def exclusive_duration_limit(max_seconds):
-    # Slack clips can have a fractional container tail beyond a whole-minute
-    # recording boundary. Permit that fraction without rounding or cutting PCM.
-    return max_seconds + 1
-
-
-def duration_exceeded(seconds, max_seconds):
-    return seconds >= exclusive_duration_limit(max_seconds)
+forward(__name__, 'azimuthd.surfaces.slack.audio.duration')

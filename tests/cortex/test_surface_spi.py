@@ -390,7 +390,8 @@ async def test_real_profile_and_policy_refresh_for_each_surface_turn(tmp_path):
             assert response.status_code == 200, response.text
             result = response.json()
             text = '\n'.join(section['text'] for section in result['static_sections'])
-            assert expected in text and 'execution-closure' in text
+            assert expected in text and '# Working together' in text
+            assert 'execution-closure' not in text  # Legacy selectors choose, but are not injected.
             end = {**common, 'outcome': 'completed', 'consumed_inbox_ids': []}
             assert (await client.post('/cortex/v1/surfaces/web/turns/'+result['turn_id']+'/end', json=end)).status_code == 200
     store.close()

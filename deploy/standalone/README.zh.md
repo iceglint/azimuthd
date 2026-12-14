@@ -42,7 +42,7 @@ Slack 和 QQ 沿用现有频道／群组配置结构。本地平台也使用同�
  "defaults":{"policy_packs":"all"}}
 ```
 
-适配器可直接注册 `PlatformAdapter` 对象，也可通过 Python 入口点组 `cortex.platforms` 暴露。Core 按需启用平台扩展；`RouteTable.session_policy(platform, channel)` 按路由、平台、全局的顺序查找策略。显式空列表不等于未设置。
+适配器可直接注册 `PlatformAdapter` 对象，也可通过 Python 入口点组 `azimuthd.core.platforms` 暴露。Core 按需启用平台扩展；`RouteTable.session_policy(platform, channel)` 按路由、平台、全局的顺序查找策略。显式空列表不等于未设置。
 
 Slack 频道路由可设置 `turn_timeout_seconds`，优先于
 `defaults.slack.turn_timeout_seconds` 和 Slack 适配器顶层设置。正数表示回合期限（秒）；
@@ -76,7 +76,7 @@ md-render render report.md --layout landscape -o ./images
 也可用 `RENDER_SERVICE_SANS_FONT`、`RENDER_SERVICE_CJK_FONT`、
 `RENDER_SERVICE_MONO_FONT` 指定本机字体族。安装器下载并校验
 [Noto Emoji COLRv1](https://github.com/googlefonts/noto-emoji/tree/v2.051/fonts)，
-按 [OFL 1.1](../../src/cortex/rendering/service_assets/Noto-Emoji-OFL.txt) 授权；
+按 [OFL 1.1](../../src/azimuthd/core/rendering/service_assets/Noto-Emoji-OFL.txt) 授权；
 实际渲染不访问 Mermaid CDN。
 
 离线时用 `render setup --chromium PATH --emoji-font PATH` 复用现有文件，并

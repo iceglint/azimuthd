@@ -1,3 +1,4 @@
+import { azimuthEnv } from './runtime.js'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -17,10 +18,10 @@ const read = async (path) => {
 const home = () => resolve(process.env.DSH_HOME || join(homedir(), '.dsh'))
 const noCheck = () => process.env.AZIMUTHD_NO_UPDATE_CHECK === '1'
 const restricted = (cfg) => (cfg.accessTier && cfg.accessTier !== 'private') ||
-  process.env.CORTEX_PUBLIC_SESSION === '1' ||
-  process.env.CORTEX_SEMI_PUBLIC_SESSION === '1' ||
-  Boolean(process.env.CORTEX_PLUGIN_WORKSPACE)
-const managed = () => Boolean(process.env.CORTEX_SESSION_ID || process.env.CORTEX_TASK_TOKEN || process.env.CORTEX_MANAGED_EXECUTION === '1')
+  azimuthEnv('PUBLIC_SESSION') === '1' ||
+  azimuthEnv('SEMI_PUBLIC_SESSION') === '1' ||
+  Boolean(azimuthEnv('PLUGIN_WORKSPACE'))
+const managed = () => Boolean(azimuthEnv('SESSION_ID') || azimuthEnv('TASK_TOKEN') || azimuthEnv('MANAGED_EXECUTION') === '1')
 const noInstall = () => process.env.AZIMUTHD_NO_AUTO_UPDATE === '1' ||
   process.env.CI?.toLowerCase() === 'true'
 const registry = (cfg, useEnv = true) => {
@@ -203,14 +204,14 @@ export async function updateStatus(cfg, signal) {
   const npm = npmCatalog(cfg)
   const remote = async () => {
     if (managed()) {
-      const token = process.env.CORTEX_TASK_TOKEN
+      const token = azimuthEnv('TASK_TOKEN')
       if (token) {
-        const r = await request(base(cfg), '/cortex/v1/update',
+        const r = await request(base(cfg), '/v1/update',
           { signal, headers: { 'X-Cortex-Task': token } })
         return r.ok ? r.data : null
       }
       return parsed(await run(await executable('azimuth-task'), ['update-status', '--json'],
-        signal, { ...process.env, CORTEX_API_BASE_URL: base(cfg) }))
+        signal, { ...process.env, AZIMUTH_API_BASE_URL: base(cfg), CORTEX_API_BASE_URL: base(cfg) }))
     }
     return parsed(await run(await azimuthExecutable(), ['update', '--status', '--config', configPath(), '--json'], signal))
   }

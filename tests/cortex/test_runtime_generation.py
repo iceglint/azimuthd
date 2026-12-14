@@ -20,9 +20,9 @@ from cortex.runtime.generation import Checkout, DirtyCheckout, UpdateError
 from cortex.runtime.pool import BusyWorker, WorkerClient, WorkerError, WorkerPool
 
 
-RUNTIME = Path(__file__).resolve().parents[2] / 'src' / 'cortex' / 'runtime'
+RUNTIME = Path(__file__).resolve().parents[2] / 'src' / 'azimuthd' / 'core' / 'runtime'
 if not RUNTIME.exists():
-    RUNTIME = Path(__file__).resolve().parents[2].parent / 'src' / 'cortex' / 'runtime'
+    RUNTIME = Path(__file__).resolve().parents[2].parent / 'src' / 'azimuthd' / 'core' / 'runtime'
 
 
 FACTORY = '''import asyncio,json,sys,os
@@ -178,10 +178,13 @@ def repo(tmp_path):
     root = tmp_path / 'checkout'; root.mkdir()
     (root / '.gitignore').write_text('__pycache__/\n')
     source = root / 'src'
-    runtime = source / 'cortex' / 'runtime'; runtime.mkdir(parents=True)
-    (source / 'cortex' / '__init__.py').write_text('')
+    runtime = source / 'azimuthd' / 'core' / 'runtime'; runtime.mkdir(parents=True)
+    (source / 'azimuthd' / '__init__.py').write_text('')
+    (source / 'azimuthd' / 'core' / '__init__.py').write_text('')
     for name in ('__init__.py', 'generation.py', 'bootstrap.py'):
         shutil.copyfile(RUNTIME / name, runtime / name)
+    for name in ('components.py', '_compat_selectors.json'):
+        shutil.copyfile(RUNTIME.parent / name, runtime.parent / name)
     sample = source / 'sample'; sample.mkdir()
     (sample / '__init__.py').write_text('')
     (sample / 'worker.py').write_text(FACTORY)
@@ -201,6 +204,37 @@ def repo(tmp_path):
     new = git(root, 'rev-parse', 'HEAD')
     git(root, 'checkout', '--detach', old)
     return root, old, new, tmp_path / 'state'
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize(('other', 'content', 'reason'), [
+    ('template.md', 'new template', 'resource/configuration change'),
+    ('worker_api.py', 'def run(value):\n    return value\n', 'public Python shape changed'),
+])
+def test_assess_persistence_change_dominates_in_either_path_order(repo, monkeypatch, reverse, other, content, reason):
+    root, _, _, state = repo
+    (root / 'src/sample/store.py').write_text('SCHEMA = 2\n')
+    (root / 'src/sample' / other).write_text(content)
+    git(root, 'add', 'src/sample')
+    git(root, 'commit', '-qm', 'change store and handoff-sensitive path')
+    target = git(root, 'rev-parse', 'HEAD')
+    git(root, 'checkout', '--detach', 'HEAD^')
+    checkout = Checkout(root, state)
+    checkout_git = checkout.git
+
+    def git_in_order(*args, **kwargs):
+        result = checkout_git(*args, **kwargs)
+        if args[0] == 'diff' and reverse:
+            result.stdout = '\n'.join(reversed(result.stdout.splitlines()))
+        return result
+
+    monkeypatch.setattr(checkout, 'git', git_in_order)
+    assessment = checkout.assess(target)
+    paths = ('src/sample/store.py', f'src/sample/{other}')
+    assert assessment.changed == (paths[::-1] if reverse else paths)
+    assert assessment.route == 'full_drain'
+    assert any(entry.startswith(paths[0] + ': persistence compatibility') for entry in assessment.reasons)
+    assert any(entry.startswith(paths[1] + ': ' + reason) for entry in assessment.reasons)
 
 
 @pytest.mark.asyncio

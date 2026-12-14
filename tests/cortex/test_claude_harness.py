@@ -307,7 +307,7 @@ def test_task_mcp_can_mount_from_source_checkout(fake):
     assert task['command'] == sys.executable
     assert task['args'][-6:] == ['--database', 'task.sqlite3', '--session', 'task',
                                  '--api-url', 'http://127.0.0.1:18184']
-    assert task['args'][1:3] == ['-m', 'cortex.task_mcp'] or Path(task['args'][1]).is_file()
+    assert task['args'][1:3] == ['-m', 'azimuthd.core.task_mcp'] or Path(task['args'][1]).is_file()
 
 
 async def test_restricted_mode_omits_shell_task_access_but_keeps_context(fake):

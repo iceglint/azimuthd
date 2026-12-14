@@ -257,7 +257,7 @@ def build_routes_document(
         },
     }
 
-    from cortex_qq.configuration import upgrade_payload
+    from azimuthd.surfaces.qq.configuration import upgrade_payload
     return upgrade_payload(document)
 
 
@@ -270,7 +270,7 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
 
     if args.output.exists():
-        from cortex_qq.configuration import upgrade_payload
+        from azimuthd.surfaces.qq.configuration import upgrade_payload
         # routes.json is the runtime authority after cutover. Re-running the
         # utility must not resurrect retired per-instance deploy/config state.
         doc=upgrade_payload(json.loads(args.output.read_text()))

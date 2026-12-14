@@ -1,3 +1,4 @@
-"""Small, explicitly requested Slack interaction demonstrations."""
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-VERSION = '2026-10-06-interaction-snapshots-v2'
+__getattr__, __dir__ = package(__name__, 'azimuthd.surfaces.slack.interactions')

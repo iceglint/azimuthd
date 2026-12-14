@@ -1,5 +1,4 @@
-"""Protocol-neutral IM reply triggers, safe for standalone source listeners."""
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def reply_trigger(*, all_messages=False, mentioned=False, direct=False):
-    return bool(all_messages or mentioned or direct)
+forward(__name__, 'azimuthd.im.triggers')

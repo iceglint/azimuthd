@@ -1,14 +1,4 @@
-from pydantic import Field
-from cortex_qq.configs.base import AbsolutePath, FrozenConfigModel
-from cortex_qq.configs.qq import PositiveQQId
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-class PreferenceLearningConfig(FrozenConfigModel):
-    enabled: bool = True
-    registry_file: AbsolutePath
-    owner_user_id: str = Field(min_length=1)
-    namespace: str = Field(min_length=1)
-    qq_owner_user_id: PositiveQQId | None = None
-    registry_url: str | None = Field(default=None, pattern=r"^https?://")
-    credential_source: AbsolutePath | None = None
-    registry_http_timeout: float = Field(default=10, gt=0, le=60)
+forward(__name__, 'azimuthd.surfaces.qq.configs.preference_learning')

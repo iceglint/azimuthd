@@ -14,8 +14,8 @@ def test_old_positional_constructors_and_architecture_map():
     root = Path(__file__).resolve().parents[3]
     text = (root/'ARCHITECTURE.md').read_text()
     assert 80 <= len(text.splitlines()) <= 110
-    for entry in ('src/cortex/hot_document.py','src/cortex/live_policy.py','src/cortex/harness_registry.py',
-                  'src/cortex/platform_registry.py','docs/cortex/architecture-contract.md'):
+    for entry in ('src/azimuthd/core/hot_document.py','src/azimuthd/core/live_policy.py','src/azimuthd/core/harness_registry.py',
+                  'src/azimuthd/core/platform_registry.py','docs/cortex/architecture-contract.md'):
         assert (root/entry).is_file()
 
 

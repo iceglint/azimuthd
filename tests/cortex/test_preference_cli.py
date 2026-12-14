@@ -220,3 +220,48 @@ def test_human_text_and_argument_help(tmp_path, capsys):
         cli.main(['pref', 'set', '--help'])
     assert stopped.value.code == 0
     assert '--source {immediate,dreaming,backend}' in capsys.readouterr().out
+
+
+def test_four_axis_profile_values_survive_write_remove_and_rollback(tmp_path, capsys):
+    path = legacy_fixture(tmp_path)
+    meta = {'tier': 'index', 'trigger': 'Planning', 'roles': ['lead'], 'feature_gate': 'dev'}
+    change = call(capsys, path, 'set', '--scope', 'global', '--key', 'one', '--text', 'Full original',
+                  '--projection-json', json.dumps(meta))
+    assert change['revision'] == 2
+    call(capsys, path, 'set', '--scope', 'global', '--key', 'one', '--text', 'Revised original')
+    current, = profiles.load(path)['global']
+    assert profiles.projection_fields(current) == meta
+    call(capsys, path, 'remove', '--scope', 'global', '--key', 'one')
+    call(capsys, path, 'rollback', '--scope', 'global', '--key', 'one', '--to', '3')
+    assert profiles.load(path)['global'] == [current]
+    _, cold, *_ = ProfileLedger(path).read()
+    assert profiles.projection_fields(cold['cards'][rule_key('global', None, 'one')]) == meta
+
+
+@pytest.mark.parametrize('method', ['cli', 'dreaming'])
+def test_whole_rollback_preserves_later_revocation(tmp_path, capsys, method):
+    from cortex_plugins.preferences import cold_ledger
+    path = legacy_fixture(tmp_path)
+    ledger = ProfileLedger(path)
+    key = rule_key('global', None, 'one')
+    cold_ledger.save_dreaming_backup(path, ledger.backups, label='pre-test')
+    call(capsys, path, 'remove', '--scope', 'global', '--key', 'one')
+    removed_hot, removed_cold, *_ = ledger.read()
+    assert removed_cold['cards'][key]['status'] == 'revoked'
+
+    if method == 'cli':
+        call(capsys, path, 'rollback', '--to', '1')
+    else:
+        cold_ledger.rollback_to_revision(path, 1, backup_dir=ledger.backups)
+
+    hot, cold, *_ = ledger.read()
+    assert hot['revision'] == cold['hot_revision'] == 3
+    assert hot['global'] == [] and hot['rule_history'][key] == removed_hot['rule_history'][key]
+    assert cold['cards'][key] == removed_cold['cards'][key]
+    assert hot['tags']['work']['blocks'][0]['id'] == 'one'  # Same ID, different layer.
+    projected, _ = profiles.model_view(profiles.resolve_preferences('studio', path=path))
+    assert not any(b['id'] == 'one' for layer in projected['layers'] if layer['scope'] == 'global'
+                   for b in layer['blocks'])
+
+    call(capsys, path, 'rollback', '--scope', 'global', '--key', 'one', '--to', '1')
+    assert profiles.load(path)['global'][0]['id'] == 'one'

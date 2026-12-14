@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "owner": "deployment operator",
+  "carrier_classes": [
+    "workspace_always_on",
+    "skill_routed",
+    "controller_stable",
+    "trusted_task_context",
+    "status_on_demand",
+    "record_only"
+  ],
+  "documents": [
+    {
+      "path": "task-api.md",
+      "allowed_carriers": [
+        "trusted_task_context"
+      ],
+      "records": [
+        {
+          "id": "CORTEX-TASK-API",
+          "status": "active",
+          "carrier": "trusted_task_context",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "src/azimuthd/core/task_cli.py",
+            "src/azimuthd/core/api.py"
+          ],
+          "situation": "A Cortex task uses automatic text projection and the accepted common HTTP API, including when resumed history names legacy transports.",
+          "consumer": "Cortex native Harness for the current task only.",
+          "required_behavior": "Use current task endpoint and lease for messages/files/C2C/history/media, tiered session memory budget planning, and durable post-turn wakeups (azimuthctl watch / /cortex/v1/wakeups) instead of blocking long waits inside a Turn; automatic text projection replaces legacy final/progress tools; distinguish admission from actual delivery. Use bounded periodic timers only with an authorized lifecycle target and finite fire limit. Discover platform operations from task docs; QQ member preference edits are bound to the current member and message. Send background-only C2C with wake=next_turn to an existing compatible private owner session; coalesce recurring snapshots, respect display audience restrictions, and keep action callbacks immediate.",
+          "omission_consequence": "A file may be reported delivered after admission while it is still pending or failed.",
+          "scope": "Task-bound common HTTP API and private inter-agent input.",
+          "authority_effect": "No new action authority; existing task and service permissions remain applicable.",
+          "narrower_carrier_insufficient": "The native model must receive its current endpoint/token and the input-specific completion protocol to use the shared transport.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Task lease or input ends, or owner replaces the accepted Cortex transport contract."
+          }
+        }
+      ]
+    },
+    {
+      "path": "c2c.md",
+      "allowed_carriers": [
+        "trusted_task_context"
+      ],
+      "records": [
+        {
+          "id": "CORTEX-C2C-COMPLETION",
+          "status": "active",
+          "carrier": "trusted_task_context",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "docs/c2c-shared-file.md",
+            "src/azimuthd/core/prompts.py"
+          ],
+          "situation": "The current input is a verified inter-agent update.",
+          "consumer": "Cortex native Harness for the current task only.",
+          "required_behavior": "Express no_reply only when no visible reply is due; preserve normal result/failure/owner responses. Send background-only C2C with wake=next_turn to an existing compatible private owner session; coalesce recurring snapshots, respect display audience restrictions, and keep action callbacks immediate.",
+          "omission_consequence": "A pure context update produces needless replies, or a real response is accidentally swallowed.",
+          "scope": "Task-bound common HTTP API and private inter-agent input.",
+          "authority_effect": "No new action authority; existing task and service permissions remain applicable.",
+          "narrower_carrier_insufficient": "The native model must receive its current endpoint/token and the input-specific completion protocol to use the shared transport.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Task lease or input ends, or owner replaces the accepted Cortex transport contract."
+          }
+        }
+      ]
+    },
+    {
+      "path": "engineering-playbook.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CORTEX-ENGINEERING-PLAYBOOK",
+          "status": "active",
+          "carrier": "controller_stable",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "docs/RELEASE-SPEC.md"
+          ],
+          "situation": "A group or channel enables Cortex's pre-release generic engineering methodology layer.",
+          "consumer": "Cortex sessions whose route configuration enables engineering_methodology.",
+          "required_behavior": "Apply generic end-to-end verification, L0 upfront visibility, first-order physical-ledger self-checks, no silent constraint degradation, threat-model-matched verification without ceremonial proof bundles or ungrounded defensive digest checks, and clear developer communication without injecting private personal preferences or host topology.",
+          "omission_consequence": "Semi-public or shared engineering groups lack generic engineering rigor and fall back to ad-hoc trials or silent constraint downgrades.",
+          "scope": "Opt-in Cortex sessions with engineering_methodology enabled.",
+          "authority_effect": "No new action authority; project constraints and explicit user instructions retain precedence.",
+          "narrower_carrier_insufficient": "Shared semi-public groups cannot inherit private owner profile-preferences.json without leaking personal rules or private host topology.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Owner revises or disables the Cortex engineering methodology layer."
+          }
+        }
+      ]
+    },
+    {
+      "path": "qq-coordinator-main.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CORTEX-QQ-COORDINATOR-MAIN",
+          "status": "active",
+          "carrier": "controller_stable",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "docs/RELEASE-SPEC.md",
+            "src/azimuthd/surfaces/qq/bindings.py"
+          ],
+          "situation": "A persistent QQ group runs in qq_thread_mode=coordinator where all inbound messages converge on the single main thread qq:<gid>.",
+          "consumer": "The group's main coordinator session qq:<gid>.",
+          "required_behavior": "Focus the main thread on intent alignment and responsive conversation, delegate heavy engineering/design/research/acceptance work to linked visible Slack worker threads (or hidden QQ subthreads when no Slack channel is linked) using the configured worker or destination model unless owner specifies a different one, steer active workers on follow-up updates, and keep internal C2C/Slack IDs out of user-facing QQ messages. Carry live same-task facts and recurring sample highlights; use only task-bound bounded reminders on repeated demand. For QQ readers, lead with observable outcomes and decisions, use names, and omit internal Slack channel and thread links.",
+          "omission_consequence": "The coordinator main thread blocks group interaction on long coding/verification runs, dispatches wrong default models, or leaks internal session identifiers.",
+          "scope": "Persistent QQ coordinator main sessions only.",
+          "authority_effect": "No new action authority; delegates only within the same group's existing workspace and authorization.",
+          "narrower_carrier_insufficient": "The main session must know the active delegation target, default model inheritance, and reporting contract on startup.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Group leaves qq_thread_mode=coordinator or owner changes coordinator workflow."
+          }
+        }
+      ]
+    },
+    {
+      "path": "qq-coordinator-worker.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CORTEX-QQ-COORDINATOR-WORKER",
+          "status": "active",
+          "carrier": "controller_stable",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "docs/RELEASE-SPEC.md",
+            "src/azimuthd/surfaces/qq/bindings.py"
+          ],
+          "situation": "A hidden_c2c background subthread executes delegated engineering, design, or acceptance work inside a qq_thread_mode=coordinator group without a linked Slack channel.",
+          "consumer": "Hidden background subthreads (qq:<gid>:s:c2c-*) in coordinator mode.",
+          "required_behavior": "Keep group output silent, emit concise commentary for stage-driven progress cards and low-frequency heartbeats, report verified outcomes/blockers via C2C to the spawning parent session, and finish with [[cortex:no-reply]]. Carry live same-task facts and recurring sample highlights; use only task-bound bounded reminders on repeated demand.",
+          "omission_consequence": "Subthreads either drop results because hidden_c2c suppresses normal final replies or leak raw messages directly to the group.",
+          "scope": "Hidden C2C worker subthreads inside qq_thread_mode=coordinator groups.",
+          "authority_effect": "No new action authority; operates strictly within the group's existing workspace and authorization.",
+          "narrower_carrier_insufficient": "Hidden subthreads have normal final replies suppressed by Core and must know how to report back to their spawning parent.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Group leaves qq_thread_mode=coordinator or owner changes coordinator workflow."
+          }
+        }
+      ]
+    },
+    {
+      "path": "qq-coordinator-slack-worker.md",
+      "allowed_carriers": [
+        "controller_stable"
+      ],
+      "records": [
+        {
+          "id": "CORTEX-QQ-COORDINATOR-SLACK-WORKER",
+          "status": "active",
+          "carrier": "controller_stable",
+          "selector": {
+            "kind": "whole_file"
+          },
+          "source_refs": [
+            "src/azimuthd/core/instructions/qq-coordinator-slack-worker.md"
+          ],
+          "situation": "A Slack work thread in a coordinator's linked private Slack channel was spawned via C2C by a qq_thread_mode=coordinator QQ main thread (or its descendant worker).",
+          "consumer": "Linked Slack coordinator worker sessions (coordinator_slack_worker=True).",
+          "required_behavior": "Keep full progress and final deliverables visible to the owner in the Slack thread while reporting a concise, sanitized summary via C2C back to the spawning QQ coordinator parent session without leaking private host paths, credentials, internal IDs, or Slack-only notes. Carry live same-task facts and recurring sample highlights; use only task-bound bounded reminders on repeated demand.",
+          "omission_consequence": "Linked Slack worker threads finish silently in Slack without reporting back to the waiting QQ coordinator group or leak private Slack/host details back into a semi-public QQ group.",
+          "scope": "Slack worker threads spawned by a QQ coordinator main thread into its configured coordinator_slack_channel only.",
+          "authority_effect": "No new action authority; operates strictly within the existing workspace and C2C boundary.",
+          "narrower_carrier_insufficient": "Slack threads normally do not report back to a separate QQ coordinator group unless explicitly instructed with the parent QQ target and sanitization boundary.",
+          "lifetime": {
+            "kind": "until_invalidated",
+            "invalidation": "Owner disables linked Slack worker dispatch for QQ coordinators or changes the reporting protocol."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -21,7 +21,9 @@ from release_audit import (
     privacy_findings,
 )
 
-REQUIRED = {'pyproject.toml', 'LICENSE', 'README.md', 'llms.txt', 'src/cortex/cli.py',
+REQUIRED = {'pyproject.toml', 'LICENSE', 'README.md', 'llms.txt',
+            'src/azimuthd/core/cli.py', 'src/azimuthd/_legacy.py', 'src/cortex/cli.py',
+            'src/azimuthd/core/_compat_selectors.json',
             'packages/dsh-plugin-azimuthd/package.json', 'scripts/release_audit.py'}
 
 

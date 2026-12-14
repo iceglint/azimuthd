@@ -1,7 +1,4 @@
-"""Compatibility for the v0.4.2 adapter reference contract.
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-Retire in v0.8.0 when adapters use cortex.contracts.Reference.
-"""
-from cortex.contracts import Reference
-
-__all__ = ['Reference']
+forward(__name__, 'azimuthd.core.egress.audience')

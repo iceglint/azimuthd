@@ -10,8 +10,8 @@ from zipfile import ZipFile
 from PIL import Image
 import pytest
 
-from cortex.rendering.service_assets import app as service
-from cortex_slack.math.paragraph import render_paragraphs
+from azimuthd.core.rendering.service_assets import app as service
+from azimuthd.surfaces.slack.math.paragraph import render_paragraphs
 from test_markdown import ROOT, REAL_BROWSER, live_service, post
 
 SAMPLES = ["😀", "😂", "😎", "⚡", "⚠", "⚠️", "✅", "❌", "✔️", "❤️", "✨", "⭐",

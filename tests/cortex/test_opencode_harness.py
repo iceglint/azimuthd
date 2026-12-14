@@ -154,7 +154,7 @@ async def test_native_steer_and_interrupt(tmp_path):
 
 async def test_dynamic_task_mcp_reaches_current_lease(tmp_path):
     from cortex.store import Store
-    from test_task_mcp import api
+    from task_api_fixture import api
     store = Store(tmp_path / 'core.sqlite3')
     with MockLLM() as mock, api() as (url, calls):
         session = setup(tmp_path, mock)

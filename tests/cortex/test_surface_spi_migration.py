@@ -16,6 +16,8 @@ def test_v12_upgrade_preserves_turn_and_is_idempotent(tmp_path):
     turn = store.take_box('s')
     store.close()
     with sqlite3.connect(path) as db:
+        from test_wave0_compat import remove_d2_schema
+        remove_d2_schema(db)
         db.execute('DELETE FROM cortex_schema WHERE version>=13')
         db.execute('DROP INDEX turns_attached_reconcile')
         db.execute('DROP TABLE native_leases')

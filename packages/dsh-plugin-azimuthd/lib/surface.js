@@ -1,8 +1,9 @@
+import { azimuthEnv } from './runtime.js'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { open, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { base, defaultDir } from './runtime.js'
+import { base, defaultDir, fetchTask } from './runtime.js'
 import { nativeContent, nativeParts } from './surface-content.js'
 
 const inboxPrefix = 'azimuthd:inbox:'
@@ -83,7 +84,7 @@ export class Surface {
     const url = new URL(this.url)
     if (!['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)) throw new Error('Surface API requires loopback')
     this.name = config.surfaceName || 'dsh-web'
-    this.path = '/cortex/v1/surfaces/' + encodeURIComponent(this.name)
+    this.path = '/v1/surfaces/' + encodeURIComponent(this.name)
     this.instance = randomUUID()
     this.states = new Map()
     this.turns = new Map()
@@ -93,7 +94,7 @@ export class Surface {
   }
 
   async request(path, body, { signal, taskToken, method, stream = false } = {}) {
-    const tokenFile = this.config.surfaceTokenFile || process.env.CORTEX_SURFACE_TOKEN_FILE || join(defaultDir(), 'surface.token')
+    const tokenFile = this.config.surfaceTokenFile || azimuthEnv('SURFACE_TOKEN_FILE') || join(defaultDir(), 'surface.token')
     if (!tokenFile) throw new Error('surface credential unavailable')
     const file = await open(tokenFile, 'r')
     let credential
@@ -103,7 +104,7 @@ export class Surface {
       credential = (await file.readFile('utf8')).trim()
     } finally { await file.close() }
     if (!credential) throw new Error('surface credential unavailable')
-    const response = await fetch(this.url + path, {
+    const response = await fetchTask(this.url, path, {
       method: method || (body === undefined ? 'GET' : 'POST'),
       headers: { 'X-Cortex-Surface': credential, ...(taskToken ? { 'X-Cortex-Task': taskToken } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -383,7 +384,7 @@ export class Surface {
     return this.serial(state, async () => {
       if (this.stopped || this.turns.get(agent.session.id) !== turn || turn?.ended || turn?.pendingClaims?.size || turn?.pendingInbox?.size || !turn?.result?.task_token || state.expires * 1000 <= Date.now()) throw new Error('No active Azimuthd task authority')
       try {
-        return await (await this.request('/cortex/v1' + path, body, { ...options, taskToken: turn.result.task_token })).json()
+        return await (await this.request('/v1' + path, body, { ...options, taskToken: turn.result.task_token })).json()
       } catch (error) {
         if (!error.status || [401, 403, 410, 503].includes(error.status)) turn.result.task_token = null
         throw error

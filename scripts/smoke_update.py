@@ -101,7 +101,7 @@ def builds(root, node):
     for name in ('pyproject.toml', 'README.md', 'LICENSE'):
         shutil.copyfile(ROOT / name, staging / name)
     pyproject = staging / 'pyproject.toml'
-    init = staging / 'src/cortex/__init__.py'
+    init = staging / 'src/azimuthd/core/__init__.py'
     plugin = staging / 'packages/dsh-plugin-azimuthd'
     npm_manifest = plugin / 'package.json'
     old = pyproject.read_text(), init.read_text(), json.loads(npm_manifest.read_text())
@@ -114,7 +114,7 @@ def builds(root, node):
             'dependencies = [', 'dependencies = [\n' + ''.join('  ' + json.dumps(spec) + ',\n' for spec in specs), 1))
         init.write_text(re.sub(r'^__version__ = "[^"]+"$', f'__version__ = "{v}"', old[1], count=1, flags=re.M))
         if v == VERSIONS[2]:
-            doctor = staging / 'src/cortex/onboarding.py'
+            doctor = staging / 'src/azimuthd/core/onboarding.py'
             doctor.write_text(doctor.read_text().replace(
                 "    checks.sort(key=lambda c: order.index(c['id']))",
                 "    add('update_status', 'fail', 'intentional smoke-test failure')\n"

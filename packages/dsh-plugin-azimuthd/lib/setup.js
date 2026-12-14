@@ -96,6 +96,7 @@ export async function setup(config, args, signal) {
   signal?.throwIfAborted()
   const init = await run(ctl, argv, signal, {
     ...process.env,
+    AZIMUTH_CONFIG: path,
     CORTEX_CONFIG: path,
   })
   if (!init.ok)
@@ -132,7 +133,7 @@ export async function setup(config, args, signal) {
     ok: check.ok,
     doctor: check,
     next: check.ok
-      ? 'Set CORTEX_CONFIG to the generated config path.'
+      ? 'Set AZIMUTH_CONFIG to the generated config path.'
       : 'Inspect azimuthctl doctor for the generated config.',
   }
 }

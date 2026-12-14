@@ -1,5 +1,8 @@
 name: Release checks
-on: [push, pull_request]
+'on':
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -17,12 +20,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install '.[dev,all]'
-      - run: python scripts/release_audit.py
       - name: Test the exported public source
         run: |
           python scripts/export_public_snapshot.py --output "$RUNNER_TEMP/public" --tarball "$RUNNER_TEMP/public.tar.gz" --verify
           cd "$RUNNER_TEMP/public"
-          pytest --ignore=tests/cortex/test_bwrap_sandbox.py
+          python scripts/release_audit.py --architecture-only
+          python scripts/release_audit.py
+          python -m pytest --ignore=tests/cortex/test_bwrap_sandbox.py
       - name: Build and exercise a Core-only wheel
         run: |
           cd "$RUNNER_TEMP/public"
@@ -33,7 +37,7 @@ jobs:
           pip install dist/*.whl
           cd "$RUNNER_TEMP"
           python -c 'import importlib.util as u; assert u.find_spec("slack_sdk") is None'
-          python -c 'from cortex.harness_registry import get; assert all(get(n) for n in ("codex", "claude", "agy", "dsh", "mock"))'
+          python -c 'from azimuthd.core.harness_registry import get; assert all(get(n) for n in ("codex", "claude", "agy", "dsh", "mock"))'
           azimuthctl init --dry-run --json
           azimuthctl init --data-dir ./demo --enable-dreaming --json
           azimuthctl doctor --config ./demo/config.json --api-url http://127.0.0.1:1 --json
@@ -72,7 +76,7 @@ jobs:
         run: |
           python scripts/export_public_snapshot.py --output "$RUNNER_TEMP/public" --verify
           cd "$RUNNER_TEMP/public"
-          pytest -rA tests/cortex/test_bwrap_sandbox.py --junitxml "$RUNNER_TEMP/sandbox.xml"
+          python -m pytest -rA tests/cortex/test_bwrap_sandbox.py --junitxml "$RUNNER_TEMP/sandbox.xml"
           python - "$RUNNER_TEMP/sandbox.xml" <<'PY'
           import sys
           from xml.etree import ElementTree

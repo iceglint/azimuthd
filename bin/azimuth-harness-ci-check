@@ -105,7 +105,7 @@ def main():
                         if run('wheel-install', [python, '-m', 'pip', 'install', str(wheel)]):
                             clean_env = {key: value for key, value in env.items() if key != 'PYTHONPATH'}
                             run('wheel-registry', [python, '-c',
-                                'import importlib.util as u; from cortex.harness_registry import get; '
+                                'import importlib.util as u; from azimuthd.core.harness_registry import get; '
                                 'assert u.find_spec("slack_sdk") is None; '
                                 'assert all(get(n) for n in ("codex","claude","agy","dsh","mock"))'],
                                 cwd=scratch, run_env=clean_env)

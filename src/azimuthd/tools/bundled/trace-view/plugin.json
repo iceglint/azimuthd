@@ -1,0 +1,15 @@
+{
+  "name": "trace-view",
+  "command": "trace-view",
+  "aliases": [
+    "azimuth-trace-view"
+  ],
+  "access": "private",
+  "category": "Replay local conversation IO by session or channel.",
+  "keywords": [
+    "trace-view",
+    "history",
+    "--turns"
+  ],
+  "doc": "PLUGIN.md"
+}

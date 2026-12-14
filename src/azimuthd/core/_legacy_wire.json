@@ -1,0 +1,7 @@
+{
+  "historical_platform_default": "slack",
+  "automated_input_prefixes": {
+    "range": "slack-peripheral:range:",
+    "scheduled": "slack-peripheral:slack-schedule:"
+  }
+}

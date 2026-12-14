@@ -6,7 +6,7 @@ import subprocess
 from PIL import Image, ImageChops
 import pytest
 
-from cortex.rendering.service_assets import app as service
+from azimuthd.core.rendering.service_assets import app as service
 from test_markdown import ROOT, REAL_BROWSER
 
 

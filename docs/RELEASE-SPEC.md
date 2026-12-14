@@ -45,14 +45,13 @@ packages/dsh-plugin-azimuthd (standalone ESM Cordis 4.1 DSH plugin bundle)
 
 ## 2. Unified Core Subsystems (M2)
 
-### 2.1 Modular Built-in Policy Packs (`src/cortex/instructions/packs/`)
-Generic, cross-user operational guidance lives as opt-in/route-configurable built-in Policy Packs (separate from user personal preferences):
-- `execution-closure`: end-user outcome as completion criterion, concern-first framing, substantive stop predicate, async wakeups instead of short-interval polling.
-- `epistemic-probing`: upfront L0 pipeline visibility, deterministic pre-flight self-checks, `VoI <= 0` silent self-resolution, L1/L2 structured disambiguation.
-- `constraint-hierarchy`: Tier 1–4 constraint stratification (anti-constraint-inversion), non-existence confidentiality guard for public domains, threat-model-matched verification without ceremonial proof overhead.
-- `delivery-readability`: platform-readable delivery formatting (localized rich rendering vs. inline text, clean threading, coordinator parent/worker handoff discipline).
+### 2.1 Modular Built-in Policy Packs
 
-Configuration: routes/profiles accept `"policy_packs": ["execution-closure", ...]` or `"policy_packs": "all"`; legacy `"engineering_methodology": true` remains backward-compatible and maps cleanly to the default pack set.
+The distribution includes seven bilingual packs. The host assembles the user
+prefix from effective capabilities, audience and verified session role without
+replacing a harness template. See [Policy Packs](policy-packs.md) for the
+selection matrix, legacy mapping, local inspection and projected preference
+read contract.
 
 ### 2.2 Unified Declarative Dreaming Engine (`src/cortex/dreaming/`)
 A single core engine replacing fragmented ad-hoc scripts, structured around 5 composable primitives:
@@ -74,7 +73,7 @@ CLI: `azimuthctl dream list|plan|run|status|rollback`.
 ## 3. Clean Optional Platform Adapters
 
 ### 3.1 Slack Adapter (`cortex_slack`)
-- Socket Mode durable ingress, thread-per-task routing, localized formula rendering, interactive `!login` / `!model` controls, sanitized standalone manifest and `cortex-setup-slack` bootstrapper.
+- Socket Mode durable ingress, thread-per-task routing, localized formula rendering, interactive `!login` / `!model` controls, and a sanitized standalone manifest. See [Slack setup](../deploy/standalone/README.md).
 
 ### 3.2 OneBot v11 Dual-Domain QQ Adapter (`cortex_qq`)
 - Generic OneBot v11 WebSocket/HTTP transport compatible with NapCat, LLOneBot, and Lagrange.

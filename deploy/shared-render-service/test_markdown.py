@@ -11,10 +11,10 @@ import zipfile
 import httpx
 from PIL import Image
 import pytest
-from cortex.rendering.service_assets.client import RenderServiceClient, RenderServiceError
-from cortex.rendering.service_assets.daily_report import DailyReportError, prepare_markdown
+from azimuthd.core.rendering.service_assets.client import RenderServiceClient, RenderServiceError
+from azimuthd.core.rendering.service_assets.daily_report import DailyReportError, prepare_markdown
 
-from cortex.rendering.runtime import SOURCE as ROOT
+from azimuthd.core.rendering.runtime import SOURCE as ROOT
 DEPLOY = Path(__file__).parent
 REAL_BROWSER = os.environ.get('RENDER_SERVICE_REAL_BROWSER_TEST') == '1'
 
@@ -44,7 +44,7 @@ def live_service(tmp_path_factory):
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     log = (root / 'service.log').open('w+')
-    process = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'cortex.rendering.service_assets.app:app', '--host', '127.0.0.1', '--port', str(port)], cwd=ROOT, env={**os.environ, 'PYTHONPATH': str(ROOT.parents[2]), 'RENDER_SERVICE_TEMP_ROOT': str(root / 'requests')}, stdout=log, stderr=log)
+    process = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'azimuthd.core.rendering.service_assets.app:app', '--host', '127.0.0.1', '--port', str(port)], cwd=ROOT, env={**os.environ, 'PYTHONPATH': str(ROOT.parents[2]), 'RENDER_SERVICE_TEMP_ROOT': str(root / 'requests')}, stdout=log, stderr=log)
     url = f'http://127.0.0.1:{port}'
     try:
         # Allow the service's 45-second render deadline to finish; the 129+ page
@@ -195,7 +195,7 @@ def test_equation_number_and_trailing_prose(live_service):
     client, _, _ = live_service
     # Formula source text is counted by the renderer; trailing prose must not
     # disappear in Markdown parsing before the pagination coverage check.
-    from cortex.rendering.service_assets import app as service
+    from azimuthd.core.rendering.service_assets import app as service
     code = """
 const {prepareMarkdown}=require('./markdown');
 for(const markdown of ['$$x$$(7)', '$$x$$ trailing words']) {

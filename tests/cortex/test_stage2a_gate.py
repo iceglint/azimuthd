@@ -59,7 +59,7 @@ def test_independent_two_group_truth_table(tmp_path):
     ]
     wire = tmp_path / 'tree.json'
     wire.write_text(json.dumps(layout.wire()))
-    src = Path(__file__).parents[2] / 'src/cortex_harness'
+    src = Path(__file__).parents[2] / 'src/azimuthd/harnesses'
     wrapper = tmp_path / 'run.sh'
     wrapper.write_bytes((src / 'dsh_sandbox_wrap.sh').read_bytes())
     wrapper.chmod(0o700)

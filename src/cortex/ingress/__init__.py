@@ -1,4 +1,4 @@
-"""Public typed input admission for IM, C2C and local callers."""
-from .service import Ingress
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-__all__ = ['Ingress']
+__getattr__, __dir__ = package(__name__, 'azimuthd.core.ingress')

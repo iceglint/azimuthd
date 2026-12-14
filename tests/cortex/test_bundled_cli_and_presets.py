@@ -30,7 +30,7 @@ def command(tmp_path):
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CORTEX_", "TRACE_", "XDG_", "AGY_", "DSH_", "CODEX_", "CLAUDE_"))}
+           if not k.startswith(("CORTEX_", "AZIMUTH_", "TRACE_", "XDG_", "AGY_", "DSH_", "CODEX_", "CLAUDE_"))}
     env.update(HOME=str(home), TMPDIR=str(scratch), CORTEX_DATA_DIR=str(tmp_path / "state"),
                CODEX_HOME=str(home / ".codex"), DSH_HOME=str(home / ".dsh"),
                CLAUDE_CONFIG_DIR=str(home / ".claude"), PYTHONPATH=str(root / "src"))
@@ -41,6 +41,8 @@ def command(tmp_path):
     def run(name, *args, status=0, extra=None):
         if scripts:
             cmd = [str(Path(scripts) / name)]
+        elif name == "azimuth-history":
+            cmd = [sys.executable, "-m", "azimuthd.tools.history.cli"]
         elif name == "azimuthctl":
             cmd = [sys.executable, "-m", "cortex.cli"]
         else:
@@ -203,13 +205,17 @@ def test_trace_replay_and_search_four_formats(tmp_path, command):
             file.write_bytes(subprocess.check_output(["zstd", "-q", "-c"], input=_rows(rows).encode()))
         else:
             file.write_text(_rows(rows))
-        assert tokens[engine] in command("trace-view", "--session", sid, "--preset", "io", "--turn", "1")
-        assert tokens[engine] in command("trace-view", "--path", file, "--preset", "io", "--turn", "1")
+        core.db.execute("UPDATE turns SET result=? WHERE turn_id=?",
+                        (json.dumps({"parts":[{"kind":"text","text":tokens[engine]}]}),sid + "-t"))
     core.close()
+    command("azimuth-history", "project", "--backfill")
+    for engine in contents:
+        assert tokens[engine] in command("trace-view", "--session", "test-" + engine, "--preset", "io", "--turn", "1")
     assert "test-codex" in command("trace-view", "--channel", "CEXAMPLE", "--list")
     assert "needle" in command("trace-view", "--channel", "CEXAMPLE", "--prev", "--preset", "io")
-    command("trace-search", "sync", "--all")
-    assert (state / "local-retrieval/trace.sqlite3").is_file()
+    result = json.loads(command("azimuth-history","import","--source","all"))
+    assert result["managed_skipped"] >= len(contents)
+    assert (state / "history/qa.sqlite3").is_file()
     for engine in contents:
         hits = json.loads(command("trace-search", "query", tokens[engine], "--engine", engine, "--json"))
         assert hits["hits"], (engine, hits)

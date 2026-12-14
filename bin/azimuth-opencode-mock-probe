@@ -35,11 +35,11 @@ def verify_installed(root, output, env, version):
         (scratch / 'pytest.ini').write_text('[pytest]\nasyncio_mode = auto\n')
         python = str(testing / 'bin/python')
         code = subprocess.call([python, '-I', '-c',
-            'from pathlib import Path; import cortex,cortex.task_mcp; '
-            'from cortex import __version__; from cortex.harness_registry import get; '
+            'from pathlib import Path; import cortex,azimuthd.core.task_mcp; '
+            'from cortex import __version__; from azimuthd.core.harness_registry import get; '
             'assert __version__ == "' + version + '"; '
-            'assert Path(cortex.__file__).is_relative_to(Path(__import__("sys").prefix)); '
-            'assert get("opencode"); print(cortex.__file__); print(cortex.task_mcp.__file__)'], cwd=scratch, env=env)
+            'assert Path(azimuthd.core.__file__).is_relative_to(Path(__import__("sys").prefix)); '
+            'assert get("opencode"); print(azimuthd.core.__file__); print(azimuthd.core.task_mcp.__file__)'], cwd=scratch, env=env)
         if code:
             return code
         code = subprocess.call([python, '-m', 'pytest', '-ra', '--tb=short',

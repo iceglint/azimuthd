@@ -1,6 +1,4 @@
-"""Portable harness defaults. An unset model leaves native selection intact."""
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-DEFAULT_AGY_MODEL = None
-AGY_FAST_MODEL = None
-AGY_REVIEW_MODEL = None
-DEFAULT_AGY_FAMILY_FALLBACK_MODEL = None
+forward(__name__, 'azimuthd.harnesses.agy_models')

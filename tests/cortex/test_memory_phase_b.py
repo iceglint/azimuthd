@@ -3,6 +3,7 @@ import inspect
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 import sys
 from types import SimpleNamespace
 
@@ -44,11 +45,27 @@ def test_worker_shard_pins_source_and_resource_after_checkout_changes(tmp_path, 
             sys.modules.pop(name, None)
 
 
+@pytest.fixture(scope='module')
+def generation_checkout(tmp_path_factory):
+    """Capture exactly the shipped source, independent of the outer checkout."""
+    source = Path(__file__).resolve().parents[2]
+    root = tmp_path_factory.mktemp('generation')
+    project = (source / 'pyproject.toml').read_bytes()
+    members = tomllib.loads(project.decode())['tool']['hatch']['build']['targets']['sdist']['only-include']
+    for name in ('pyproject.toml', *(n for n in members if n.startswith('src/'))):
+        dest = root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes((source / name).read_bytes())
+    for args in [('init', '--template='), ('add', '-f', 'src', 'pyproject.toml'),
+                 ('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                  '-c', 'commit.gpgsign=false', 'commit', '-m', 'generation fixture')]:
+        subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+    return root
+
+
 @pytest.mark.parametrize('backend', ['codex', 'agy', 'dsh'])
-def test_source_worker_runs_native_adapter_without_heavy_imports(backend, tmp_path):
-    root = Path(__file__).resolve().parents[2]
-    if not (root / ".git").exists():
-        pytest.skip("generation capture requires a Git checkout")
+def test_source_worker_runs_native_adapter_without_heavy_imports(backend, tmp_path, generation_checkout):
+    root = generation_checkout
     code = r"""
 import asyncio, json, sys
 from dataclasses import asdict, replace
@@ -79,9 +96,6 @@ async def check():
         prior = {'message_id': '1', 'text': 'earlier'}
         assert iter_snapshot_tagged_messages({'recent': [prior]}) == [('history', prior)]
         assert prompt_history_media_references(prior) == []
-        internal = (root / 'tests/cortex/test_harness_adapters.py').is_file()
-        if internal:
-            from test_harness_adapters import NativeAccounting, AgYTests, DshTests
 
         # Resolve and instantiate the same adapter the generation-pinned worker
         # will use. No native executable or account is needed for this contract.
@@ -94,22 +108,16 @@ async def check():
                 guard = StreamGuard('http://127.0.0.1:1/v1', {}, direct=True)
                 try:
                     await guard.start()
-                    if internal:
-                        await NativeAccounting().test_codex_terminal_items_supply_consumption_and_output()
                 finally:
                     await guard.close()
             elif backend == 'agy':
                 from cortex_harness.agy import AgyHarness, AgyAcpSession
                 assert type(adapter) is AgyHarness
                 assert adapter.core_factory is AgyAcpSession
-                if internal:
-                    await AgYTests().test_quiet_reply_before_prompt_completion_needs_no_input_echo()
             else:
                 from cortex_harness.dsh import DshHarness, HookedDriver, DshDriver
                 assert type(adapter) is DshHarness
                 assert adapter.driver_factory is HookedDriver and issubclass(HookedDriver, DshDriver)
-                if internal:
-                    await DshTests().test_official_hook_and_actual_request_observation()
         finally:
             await adapter.close()
     finally:
@@ -123,7 +131,7 @@ async def check():
 asyncio.run(check())
 """
     result = subprocess.run([sys.executable, '-c', code, str(root), str(tmp_path), backend],
-                            env={**os.environ, 'PYTHONPATH': f'{root}/src:{root}/tests/cortex'},
+                            env={**os.environ, 'PYTHONPATH': str(root / 'src')},
                             text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stderr
     print(backend, result.stdout.strip())
@@ -258,10 +266,8 @@ async def test_idle_sweep_preserves_presentation_watch_and_running_tools(tmp_pat
         store.close()
 
 
-def test_worker_source_shard_initialization_uses_less_private_memory(tmp_path):
-    root = Path(__file__).resolve().parents[2]
-    if not (root / ".git").exists():
-        pytest.skip("generation capture requires a Git checkout")
+def test_worker_source_shard_initialization_uses_less_private_memory(tmp_path, generation_checkout):
+    root = generation_checkout
     code = """
 import json,sys
 from pathlib import Path

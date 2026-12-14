@@ -1,4 +1,4 @@
-"""Host infrastructure discovery, independent of IM and model harness."""
-from .context import append_context, snapshot, render, report_failure
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-__all__ = ["append_context", "snapshot", "render", "report_failure"]
+__getattr__, __dir__ = package(__name__, 'azimuthd.core.infrastructure')

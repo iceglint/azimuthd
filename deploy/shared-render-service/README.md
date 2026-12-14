@@ -38,7 +38,7 @@ Daily-report pages are `1200` pixels wide and between `128` and `2000` pixels hi
 
 ## Local run
 
-The canonical Python and browser sources live in `src/cortex/rendering/service_assets/` and are installed with the wheel. This deployment directory contains examples, tests, and an optional process template.
+The canonical Python and browser sources live in `src/azimuthd/core/rendering/service_assets/` and are installed with the wheel. This deployment directory contains examples, tests, and an optional process template.
 
     pip install 'azimuthd[rendering]'
     azimuthctl render setup

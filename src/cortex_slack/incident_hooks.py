@@ -1,7 +1,4 @@
-"""Slack incident integration points; normal Slack operation needs no sink."""
-from cortex.extensions import component, hook
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def callback(config, method):
-    extension = component(config, 'slack.incidents')
-    return hook(extension, 'slack.incidents', method) if extension else None
+forward(__name__, 'azimuthd.surfaces.slack.incident_hooks')

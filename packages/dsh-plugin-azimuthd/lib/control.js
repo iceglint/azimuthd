@@ -1,3 +1,4 @@
+import { azimuthEnv } from './runtime.js'
 import { dirname, join } from 'node:path'
 import {
   configPath,
@@ -43,13 +44,13 @@ export async function control(config, { action, event, id }, signal) {
     )
       throw Error('Supply event_id, type, subject and a payload object')
     const token =
-      process.env[publish ? 'CORTEX_SERVICE_TOKEN' : 'CORTEX_TASK_TOKEN']
+      azimuthEnv(publish ? 'SERVICE_TOKEN' : 'TASK_TOKEN')
     const headers = token
       ? { [publish ? 'X-Cortex-Service' : 'X-Cortex-Task']: token }
       : {}
     const r = await request(
       base(config),
-      publish ? '/cortex/v1/events' : '/cortex/v1/subscriptions',
+      publish ? '/v1/events' : '/v1/subscriptions',
       {
         method: publish ? 'POST' : 'GET',
         body: publish ? event : undefined,
@@ -61,7 +62,7 @@ export async function control(config, { action, event, id }, signal) {
     if (
       !publish &&
       !token &&
-      process.env.CORTEX_SESSION_ID &&
+      azimuthEnv('SESSION_ID') &&
       r.status === 401
     ) {
       const fallback = await run(

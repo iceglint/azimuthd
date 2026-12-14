@@ -1,8 +1,4 @@
-from pathlib import Path
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def config_path(provider):
-    path = provider.get('config_file') or provider.get('legacy_config')
-    if not path:
-        raise ValueError('Slack configuration missing; run azimuthctl init --platform slack')
-    return Path(path)
+forward(__name__, 'azimuthd.surfaces.slack.config_path')

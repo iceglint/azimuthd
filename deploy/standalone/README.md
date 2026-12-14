@@ -60,7 +60,7 @@ use the same declarative file, for example:
 ```
 
 Adapters can register a `PlatformAdapter` object directly or expose it through
-the Python entry point group `cortex.platforms`. Core services activate hooks
+the Python entry point group `azimuthd.core.platforms`. Core services activate hooks
 only when needed. `RouteTable.session_policy(platform, channel)` checks the
 route, the platform's defaults, then global defaults. An explicit empty list
 is not treated as a missing setting.
@@ -105,7 +105,7 @@ font family names with `RENDER_SERVICE_SANS_FONT`, `RENDER_SERVICE_CJK_FONT`
 or `RENDER_SERVICE_MONO_FONT`. Setup downloads the [pinned Noto Emoji
 COLRv1 font](https://github.com/googlefonts/noto-emoji/tree/v2.051/fonts) and
 verifies the bytes. The font is under the SIL Open Font License 1.1;
-the [license](../../src/cortex/rendering/service_assets/Noto-Emoji-OFL.txt)
+the [license](../../src/azimuthd/core/rendering/service_assets/Noto-Emoji-OFL.txt)
 ships alongside the renderer. The service uses local or embedded fonts and
 scripts; Mermaid rendering does not fetch scripts from the network.
 

@@ -364,9 +364,10 @@ def test_cli_end_to_end_and_general_default(tmp_path, monkeypatch, capsys):
         assert "gradient equivalence" not in general and "编译" not in general
         assert len(render_policy_packs(["developer"], locale)) > len(general)
     legacy = ["execution-closure", "epistemic-probing", "constraint-hierarchy", "delivery-readability"]
-    assert resolve_policy_packs({"policy_packs": "default"}) == legacy
-    assert resolve_policy_packs({"policy_packs": "all"}) == legacy
-    assert resolve_policy_packs({"policy_packs": legacy}) == legacy
+    from cortex.instructions.policy_packs import IDS
+    assert resolve_policy_packs({"policy_packs": "default"}) == list(IDS)
+    assert resolve_policy_packs({"policy_packs": "all"}) == list(IDS)
+    assert resolve_policy_packs({"policy_packs": legacy}) == list(IDS)
     replies = iter(("B", "A", "A", "确认"))
     monkeypatch.setattr("builtins.input", lambda _: next(replies))
     cmd = ["calibrate", "--config", config["config_path"], "--harness", "mock"]

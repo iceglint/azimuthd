@@ -120,7 +120,7 @@ def test_at_parsing_and_cli(monkeypatch):
     ("user", "owner", {}, "owner"),
     ("c2c", "owner", {}, "owner"),
     ("c2c", "collaborator", {}, "collaborator"),
-    ("c2c", "unverified", {}, "unverified"),
+    ("c2c", "unverified", {}, "collaborator"),
     ("user", "owner", {"semi_public": True}, "collaborator"),
 ])
 async def test_new_thread_outbox_and_recipient(tmp_path, kind, role, source_config, expected):
@@ -365,6 +365,8 @@ def test_origin_snapshot_schema_upgrades_existing_core_database(tmp_path):
     with_old = Store(db)
     with_old.put_session(Session("old", Target("slack", "room"), str(tmp_path)))
     with_old.db.execute("DROP TABLE wakeup_origins")
+    from test_wave0_compat import remove_d2_schema
+    remove_d2_schema(with_old.db)
     with_old.db.execute("DELETE FROM cortex_schema WHERE version > 10")
     with_old.db.execute("INSERT OR IGNORE INTO cortex_schema VALUES(10)")
     with_old.close()

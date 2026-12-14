@@ -66,11 +66,11 @@ def test_emergency_controls(monkeypatch, tmp_path):
     ('unwritable', 'unwritable'), ('missing_manager', 'installer_unavailable')])
 def test_install_matrix(kind, expected, monkeypatch, tmp_path):
     from email.message import Message
-    import cortex
+    from azimuthd import core
 
     site = tmp_path / 'site'
     site.mkdir()
-    monkeypatch.setattr(cortex, '__file__', str(site / 'cortex/__init__.py'))
+    monkeypatch.setattr(core, '__file__', str(site / 'azimuthd/core/__init__.py'))
     monkeypatch.setattr(sys, 'prefix', str(tmp_path))
     if kind in ('system', 'pep668_system'):
         monkeypatch.setattr(sys, 'base_prefix', str(tmp_path))
@@ -117,6 +117,28 @@ def test_version_filtering():
     assert catalog.select(choices, '0.2.1', 'patch') == '0.2.20'
     assert catalog.select(choices, '0.2.1', 'patch', excluded=['0.2.20']) == '0.2.2'
     assert catalog.select(['1.0.0-alpha', '1.0.0+custom', '1.0.0'], '0.2.1', 'stable', npm=True) == '1.0.0'
+
+
+def test_native_update_keeps_legacy_registry_and_profile_outcomes():
+    from types import SimpleNamespace
+    from azimuthd.core.harness_registry import update_adapter
+
+    adapter = update_adapter()
+    policy = SimpleNamespace(npm='https://registry.example.org', sync_dsh_plugin=False)
+    ctx = SimpleNamespace(policy=policy)
+    state = {}
+    calls = []
+
+    def sync(ctx, state, target):
+        calls.append(target)
+        return [{'profile': 'tui', 'status': 'updated'}]
+
+    assert adapter.registry_url(policy) == 'https://registry.example.org/' + catalog.NPM_PACKAGE
+    adapter.post_update(ctx, state, '0.8.0', sync=sync)
+    assert calls == [] and state == {}
+    policy.sync_dsh_plugin = True
+    adapter.post_update(ctx, state, '0.8.0', sync=sync)
+    assert calls == ['0.8.0'] and state['dsh'] == [{'profile': 'tui', 'status': 'updated'}]
 
 
 def test_backup_barrier_and_busy(tmp_path):

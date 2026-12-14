@@ -5,9 +5,21 @@ import { constants, existsSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 const exec = promisify(execFile)
+export const azimuthEnv = (key) => process.env['AZIMUTH_' + key] ?? process.env['CORTEX_' + key]
+
+// Retry only a route miss from a pre-0.8 server, never scope denial,
+// network ambiguity or an application-generated 404.
+export async function fetchTask(url, path, options) {
+  const response = await fetch(url + path, options)
+  if (path.startsWith('/v1/') && response.status === 404 &&
+      (await response.clone().json().catch(() => null))?.detail === 'Not Found') {
+    return fetch(url + '/cortex' + path, options)
+  }
+  return response
+}
 export const defaultDir = () =>
-  process.env.CORTEX_DATA_DIR ||
-  process.env.CORTEX_STATE_DIR ||
+  azimuthEnv('DATA_DIR') ||
+  azimuthEnv('STATE_DIR') ||
   join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'cortex')
 export async function executable(name) {
   if (!name) return null
@@ -65,9 +77,9 @@ export function parsed(r) {
   }
 }
 export const configPath = () =>
-  process.env.CORTEX_CONFIG ||
-  (!process.env.CORTEX_DATA_DIR &&
-  !process.env.CORTEX_STATE_DIR &&
+  azimuthEnv('CONFIG') ||
+  (!azimuthEnv('DATA_DIR') &&
+  !azimuthEnv('STATE_DIR') &&
   existsSync('/srv/cortex/config.json')
     ? '/srv/cortex/config.json'
     : join(defaultDir(), 'config.json'))
@@ -93,7 +105,7 @@ export function origin(value) {
 }
 export function base(config) {
   return origin(
-    config.apiUrl ?? process.env.CORTEX_API_URL ?? 'http://127.0.0.1:18184',
+    config.apiUrl ?? azimuthEnv('API_URL') ?? 'http://127.0.0.1:18184',
   )
 }
 export async function request(
@@ -102,7 +114,7 @@ export async function request(
   { signal, method = 'GET', body, headers = {} } = {},
 ) {
   try {
-    const response = await fetch(url + path, {
+    const response = await fetchTask(url, path, {
       method,
       redirect: 'error',
       signal: AbortSignal.any([
@@ -127,7 +139,7 @@ export async function doctor(ctl, path, signal, url) {
     ctl,
     ['doctor', '--config', path, '--api-url', url, '--json'],
     signal,
-    { ...process.env, CORTEX_CONFIG: path },
+    { ...process.env, AZIMUTH_CONFIG: path, CORTEX_CONFIG: path },
   )
   const data = parsed(r)
   return {
@@ -149,8 +161,8 @@ export async function status(config, args, signal) {
   const [ctl, cfg, health, summary] = await Promise.all([
     azimuthExecutable(),
     readConfig(),
-    request(url, '/cortex/v1/health', { signal }),
-    request(url, '/cortex/v1/status', { signal }),
+    request(url, '/v1/health', { signal }),
+    request(url, '/v1/status', { signal }),
   ])
   const live = health.ok ? health : await request(url, '/health', { signal })
   const [version, diagnosis] = await Promise.all([
@@ -189,7 +201,7 @@ export async function status(config, args, signal) {
       ]),
     ],
     workspaces: [...new Set([...workspaces, ...names(remote?.workspaces)])],
-    managed: Boolean(process.env.CORTEX_SESSION_ID),
+    managed: Boolean(azimuthEnv('SESSION_ID')),
     doctor: diagnosis,
     updates,
     next: !ctl

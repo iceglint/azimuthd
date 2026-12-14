@@ -503,7 +503,7 @@ ADAPTER = HarnessRegistration(Owner)
     harness_registry._extensions.cache_clear()
     harness_registry.get.cache_clear()
     try:
-        assert harness_registry.get('mock').create.__module__ == 'cortex_harness.mock'
+        assert harness_registry.get('mock').create.__module__ == 'azimuthd.harnesses.mock'
         assert 'sample_harness' in harness_registry.names()
         # Fresh processes discover installed distributions before model parsing.
         # Exercise the same explicit selection used by normal spawn requests.

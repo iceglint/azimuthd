@@ -1,4 +1,4 @@
-"""Native Slack lifecycle; captured old workers remain independent owners."""
-async def run(config,*,host_config=None,**kwargs):
-    from .native_host import run as native
-    await native(config,host_config=host_config,**kwargs)
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
+
+forward(__name__, 'azimuthd.surfaces.slack.service')

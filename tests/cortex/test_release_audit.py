@@ -83,12 +83,15 @@ def test_core_imports_without_adapters():
     assert audit['import_smoke'](audit['ROOT']) == []
 
 
+_FIXTURE_MODULE = 'required'
+
+
 @pytest.mark.parametrize('source', [
-    'import cortex.required\n',
-    'from cortex.required import value\n',
-    'def load():\n    from .required import value\n',
-    'from . import required\n',
-    'import importlib\nvalue = importlib.import_module("cortex.required")\n',
+    f'import cortex.{_FIXTURE_MODULE}\n',
+    f'from cortex.{_FIXTURE_MODULE} import value\n',
+    f'def load():\n    from .{_FIXTURE_MODULE} import value\n',
+    f'from . import {_FIXTURE_MODULE}\n',
+    f'import importlib\nvalue = importlib.import_module("cortex.{_FIXTURE_MODULE}")\n',
 ])
 def test_manifest_rejects_unshipped_import_even_when_both_targets_omit_it(tmp_path, source):
     package = tmp_path / 'src/cortex'
@@ -428,3 +431,168 @@ else:
         if state in {'missing', 'bad_readback'}:
             assert any(c.startswith('upload ') and asset.name in c for c in calls)
             assert any(c.startswith('download ') and asset.name in c for c in calls)
+
+
+def test_public_test_imports_checked_in_lazy_and_subprocess_code(tmp_path):
+    test = 'tests/cortex/test_example.py'
+    fixture = 'tests/cortex/test_fixtures.py'
+    (tmp_path / test).parent.mkdir(parents=True)
+    missing = 'test_' + 'harness_adapters'
+    (tmp_path / test).write_text(
+        'import json, pytest\n'
+        'from . import test_fixtures\n'
+        f'def lazy():\n    from {missing} import Adapter\n'
+        f'code = """\nimport tests.cortex.{missing}\n"""\n')
+    (tmp_path / fixture).write_text('')
+    # Existing internally is not sufficient, and absence in an export must
+    # produce the same result.
+    internal = (tmp_path / test).with_name(missing + '.py')
+    internal.touch()
+    declare(tmp_path, test, fixture)
+    expected = [
+        dict(kind='unshipped_test_import', file=test, line=4, target=missing),
+        dict(kind='unshipped_test_import', file=test, line=6, target='tests.cortex.' + missing),
+    ]
+    assert audit['audit'](tmp_path) == expected
+    internal.unlink()
+    assert audit['audit'](tmp_path) == expected
+
+
+def test_public_cli_and_runnable_module_refs(tmp_path):
+    readme = 'README.md'
+    prompt = 'src/cortex/prompt.py'
+    runnable = 'src/cortex/task_cli.py'
+    (tmp_path / prompt).parent.mkdir(parents=True)
+    (tmp_path / runnable).touch()
+    (tmp_path / readme).write_text(
+        'azimuth-task help\npython -m cortex.task_cli\n'
+        'gpu-' 'bg submit\n'
+        'bin/cortex-' 'handoff\n'
+        'python -m cortex.' 'integration\n')
+    (tmp_path / prompt).write_text('HELP = ("Run `cortex-" "handoff` now.")\n')
+    (tmp_path / 'pyproject.toml').write_text('[project.scripts]\nazimuth-task = "cortex.task_cli:main"\n')
+    declare(tmp_path, readme, prompt, runnable)
+    assert [(i['file'], i['line'], i['target']) for i in audit['audit'](tmp_path)] == [
+        (readme, 3, 'gpu-' 'bg'), (readme, 4, 'bin/cortex-' 'handoff'),
+        (readme, 5, 'cortex.' 'integration'), (prompt, 1, 'cortex-' 'handoff'),
+    ]
+
+
+def test_release_audit_script_is_itself_scanned(tmp_path):
+    name = 'scripts/release_audit.py'
+    script = tmp_path / name
+    script.parent.mkdir()
+    script.write_text('# /home/' 'operator/private\nHELP = "Try `cortex-' 'handoff`"\n')
+    declare(tmp_path, name)
+    assert [(i['kind'], i['file'], i['line']) for i in audit['audit'](tmp_path)] == [
+        ('privacy', name, 1), ('unshipped_entrypoint', name, 2),
+    ]
+
+
+def test_canonical_dag_detects_shims_sibling_edges_relative_edges_and_private_store(tmp_path):
+    files = {
+        'azimuthd/core/turn.py': "from ..harnesses import codex\n"
+                                 "from cortex.store import Store\n"
+                                 "def shortcut(harness):\n    return harness == 'codex'\n"
+                                 "def web(config):\n    return config.get('dsh_web')\n"
+                                 "def incident():\n    return ['slackctl', 'incidents']\n",
+        'azimuthd/tools/tool.py': "from azimuthd.core import contracts\n",
+        'azimuthd/surfaces/slack/addon.py': "from azimuthd.surfaces.qq import adapter\n"
+                                          "from azimuthd.core.store import Store\n"
+                                          "def read(store):\n"
+                                          "    ledger = store.db\n"
+                                          "    ledger.execute('SELECT * FROM inbox')\n"
+                                          "    store.db.execute('SELECT * FROM surface_cards')\n",
+        'cortex/turn.py': "from azimuthd._legacy import forward\nforward(__name__, 'azimuthd.core.turn')\n",
+        'cortex/extra.py': "from azimuthd.core.contracts import *\nopen('side_effect', 'w')\n",
+        'azimuthd/core/_compat_selectors.json': json.dumps({'cortex.turn': 'azimuthd.core.turn'}),
+    }
+    for name, source in files.items():
+        path = tmp_path / 'src' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+    findings = audit['architecture_findings'](tmp_path, set())
+    assert {(item['file'], item['kind'], item['line']) for item in findings} == {
+        ('src/azimuthd/core/turn.py', 'dependency_dag', 1),
+        ('src/azimuthd/core/turn.py', 'dependency_dag', 2),
+        ('src/azimuthd/core/turn.py', 'core_harness_branch', 4),
+        ('src/azimuthd/core/turn.py', 'core_harness_branch', 6),
+        ('src/azimuthd/core/turn.py', 'core_surface_branch', 8),
+        ('src/azimuthd/tools/tool.py', 'dependency_dag', 1),
+        ('src/azimuthd/surfaces/slack/addon.py', 'dependency_dag', 1),
+        ('src/azimuthd/surfaces/slack/addon.py', 'core_spi_boundary', 2),
+        ('src/azimuthd/surfaces/slack/addon.py', 'core_spi_sql', 5),
+        ('src/cortex/extra.py', 'compatibility_shim', 1),
+    }
+
+
+@pytest.fixture
+def canonical_audit_root(tmp_path):
+    core = tmp_path / 'src/azimuthd/core'
+    core.mkdir(parents=True)
+    (core / '_compat_selectors.json').write_text('{}')
+    (core.parent / 'surfaces').mkdir()
+    return tmp_path
+
+
+@pytest.mark.parametrize('kind,keys', [
+    ('core_harness_branch', "'codex': a, 'claude': b"),
+    ('core_surface_branch', "'qq': a, 'slack': b"),
+])
+@pytest.mark.parametrize('body,lookup_line', [
+    ('return {KEYS}[selected]', 2),
+    ('return {KEYS}.get(selected, fallback)', 2),
+    ('table = {KEYS}\n    return table[selected]', 3),
+    ('table: dict = {KEYS}\n    alias = table\n    return alias.get(selected)', 4),
+])
+def test_canonical_gate_finds_dispatch_at_lookup(canonical_audit_root, kind, keys, body, lookup_line):
+    path = canonical_audit_root / 'src/azimuthd/core/dispatch.py'
+    path.write_text('def route(selected):\n    ' + body.replace('KEYS', keys) + '\n')
+    findings = audit['architecture_findings'](canonical_audit_root, set())
+    assert (kind, lookup_line) in {(entry['kind'], entry['line']) for entry in findings}
+
+
+def test_canonical_gate_allows_configuration_and_metadata_lookups(canonical_audit_root):
+    path = canonical_audit_root / 'src/azimuthd/core/config.py'
+    path.write_text(
+        "def metadata(field):\n"
+        "    fields = {'harness': 'codex', 'platform': 'slack'}\n"
+        "    return fields[field]\n"
+        "def defaults(backend):\n"
+        "    fields = {'timeout': 30, 'label': 'Demo'}\n"
+        "    return fields.get(backend)\n"
+        "def display_metadata():\n"
+        "    labels = {'codex': 'Codex', 'claude': 'Claude'}\n"
+        "    return labels.get('codex')\n")
+    assert audit['architecture_findings'](canonical_audit_root, set()) == []
+
+
+@pytest.mark.parametrize('body', [
+    "store.db.cursor().execute('SELECT * FROM inbox')",
+    "cur = store.db.cursor()\n    cur.execute('SELECT * FROM inbox')",
+    "conn = store.db\n    cur: Cursor = conn.cursor()\n    alias = cur\n"
+    "    sql = 'SELECT * FROM inbox'\n    alias.execute(sql)",
+    "with closing(store.db.cursor()) as cur:\n        cur.execute('SELECT * FROM inbox')",
+    "with contextlib.closing(store.db) as conn:\n"
+    "        conn.cursor().execute('SELECT * FROM inbox')",
+])
+def test_canonical_gate_finds_core_sql_via_cursor(canonical_audit_root, body):
+    path = canonical_audit_root / 'src/azimuthd/surfaces/addon.py'
+    path.write_text('def read(store):\n    ' + body + '\n')
+    assert audit['architecture_findings'](canonical_audit_root, set()) == [
+        {'kind': 'core_spi_sql', 'file': 'src/azimuthd/surfaces/addon.py',
+         'line': len(body.splitlines()) + 1, 'target': 'inbox'},
+    ]
+
+
+def test_canonical_gate_allows_surface_owned_sqlite_cursor(canonical_audit_root):
+    path = canonical_audit_root / 'src/azimuthd/surfaces/addon.py'
+    path.write_text(
+        "import sqlite3\n"
+        "from contextlib import closing\n"
+        "def read_sidecar(path, store):\n"
+        "    conn = sqlite3.connect(path)\n"
+        "    with closing(conn.cursor()) as cur:\n"
+        "        cur.execute('SELECT * FROM inbox')\n"
+        "    store.db.cursor().execute('SELECT * FROM surface_cards')\n")
+    assert audit['architecture_findings'](canonical_audit_root, set()) == []

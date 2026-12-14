@@ -181,7 +181,10 @@ def test_chat_once_uses_real_prompt_and_receipt_and_refreshes_selector(tmp_path,
             routes['defaults']['policy_packs'] = selection
         route_file.write_text(json.dumps(routes))
         new = json.loads(cmd(capsys, 'chat', '--config', path, '--harness', 'mock', '--once', 'ping').out)
-        assert new['ok'] and new['text'] == 'Mock: ping'
+        # Removing the selector restores the automatic general baseline.
+        # Explicit "none" and [] still turn all packs off.
+        expected = 'Mock (policy packs active): ping' if selection is None else 'Mock: ping'
+        assert new['ok'] and new['text'] == expected
         with sqlite3.connect(data / 'core.sqlite3') as db:
             session = json.loads(db.execute('select data from sessions').fetchone()[0])
         assert ('policy_packs' in session['config']) == (selection is not None)

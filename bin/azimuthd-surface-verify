@@ -77,7 +77,7 @@ def main():
         run('install', [sys.executable, '-m', 'pip', 'install', '--no-deps', '--no-index',
                         '--upgrade', '--target', str(installed), str(wheel)])
         code = ('import pathlib,sys; sys.path.insert(0,sys.argv.pop(1)); import cortex,pytest; '
-                'assert pathlib.Path(cortex.__file__).is_relative_to(sys.path[0]); '
+                'assert pathlib.Path(azimuthd.core.__file__).is_relative_to(sys.path[0]); '
                 'raise SystemExit(pytest.main(sys.argv[1:]))')
         installed_env = {**env, 'AZIMUTHD_PLUGINS': 'none'}
         run('installed-e2e', [sys.executable, '-I', '-c', code, str(installed), '-o', 'pythonpath=',

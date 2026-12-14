@@ -128,3 +128,68 @@ domains, cooldown state, reason code, reason text and remaining seconds. Inspect
 reads existing state without acquiring recovery probes. A matched rule is named
 by its zero-based `fallback_rules[index]` source. The verification command runs
 isolated routing and LivePolicy regressions and emits console and JUnit results.
+
+## Semantic roles and dispatch
+
+Use `coordinator`, `worker`, `multimodal`, `fast`, or `review` to express the
+purpose of a run. Custom names and the old `default` alias continue to work.
+A legacy configuration with only `default` uses it for `coordinator`; missing
+roles inherit `coordinator`. The global `default_fallbacks` is empty unless
+explicitly configured. Provider-owned isolated fallback routes stay within
+their declared pool.
+
+A route entry may define `model_roles` to override specific roles. For example:
+
+```sh
+azimuthctl models set-role worker codex/worker-model --target slack:ROOM --config config.json
+azimuthctl send --mode c2c --role worker --text "Implement the agreed change"
+```
+
+`role_rules` is an ordered list on the target route or the top-level document.
+A rule such as
+`{"match":{"source":"slack:LEAD","target":"slack:ROOM","kind":"repair","stage":"review"},"role":"review"}`
+matches exact dispatch facts. First matching target rule wins, then the first
+matching global rule. Send with `--dispatch-kind repair --stage review` to apply
+that rule. Kinds are `new_thread`, `handoff` and `repair`. An explicit role wins
+over rules; explicit model, harness, and effort still select the actual route.
+An explicit effort which disagrees with a model suffix fails with
+`conflicting_effort`. These match fields do not affect `fallback_rules`. The
+accepted choice is bound to the new session and replaying the same delivery
+key cannot re-resolve it after a policy change.
+
+`azimuthctl inspect target PLATFORM:CHANNEL --json` shows role predictions and
+their fallback chains. `azimuthctl inspect session SESSION --json` distinguishes
+the bound primary and its planned fallback from the actual native tuple.
+Negotiated transport and audio evidence are attributed only to an observed
+binding, not predicted from a model label.
+
+## Live policy domains
+
+`defaults.domains`, `platforms[platform].domains`, and
+`groups["platform:channel"].domains` contain named tuning objects. Each domain's
+top-level keys resolve group → platform → site; an omitted target resolves
+only site policy. The output includes a single document version:
+`azimuthctl policy explain [PLATFORM:CHANNEL] --domain NAME --config config.json`.
+Edits use the same versioned CAS as behavior policy. Static deployment fields
+such as workspace, sandbox and owner cannot be set or deleted through policy.
+
+A service can implement an audience-constrained data operation using
+`LivePolicy.require_values`. Supply the host-verified original audience lease
+and all requested values (including a comparison baseline). A group
+`constraints[capability]` list replaces the site list, including an empty list;
+do not merge in an old ACL. A consumer should only return resources that
+actually exist and normalize denied and unknown values to the same result.
+No list is returned by the check or by target inspection.
+
+## Audio input
+
+Before submitting a typed prompt, the selected native driver negotiates audio
+against the actual transport and model. AGY ACP requires both the initialized
+agent capability and a verified model; Codex app-server checks the effective
+provider's model catalog. Other paths use an available transcript or ASR.
+Original audio stays attached to the same input. On native submission there
+is no automatic ASR; the retained attachment is marked for lazy transcription.
+FFmpeg/ffprobe verify local audio and normalize compatible unverified codecs
+when necessary. The five tested native formats need no re-encoding; SILK v3
+uses the existing optional pilk decoder. There is no global duration limit for
+native audio.

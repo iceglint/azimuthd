@@ -1,3 +1,4 @@
+import { azimuthEnv } from './runtime.js'
 import { randomUUID } from 'node:crypto'
 import { origin, status } from './runtime.js'
 import { setup } from './setup.js'
@@ -150,11 +151,11 @@ export function apply(ctx, config = {}) {
   if (config.apiUrl !== undefined) origin(config.apiUrl)
   if (
     (config.accessTier && config.accessTier !== 'private') ||
-    process.env.CORTEX_PUBLIC_SESSION === '1' ||
-    process.env.CORTEX_SEMI_PUBLIC_SESSION === '1' ||
-    process.env.CORTEX_BRIDGE_SESSION === '1' ||
-    process.env.CORTEX_BRIDGED_SESSION === '1' ||
-    process.env.CORTEX_PLUGIN_WORKSPACE
+    azimuthEnv('PUBLIC_SESSION') === '1' ||
+    azimuthEnv('SEMI_PUBLIC_SESSION') === '1' ||
+    azimuthEnv('BRIDGE_SESSION') === '1' ||
+    azimuthEnv('BRIDGED_SESSION') === '1' ||
+    azimuthEnv('PLUGIN_WORKSPACE')
   )
     return
   let surface

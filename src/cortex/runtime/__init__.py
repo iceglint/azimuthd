@@ -1,5 +1,4 @@
-"""Generation-pinned session executors and cooperative checkout updates.
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-Import concrete modules explicitly: the bootstrap intentionally has no eager
-imports before it acquires the checkout read lock.
-"""
+__getattr__, __dir__ = package(__name__, 'azimuthd.core.runtime')

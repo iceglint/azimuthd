@@ -16,16 +16,16 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
-from cortex.adapters.mock_cli import TerminalProvider, turn
-from cortex.contracts import InputBox, InputItem, Part, Session, Target
-from cortex.onboarding import initialize
-from cortex.mcp_stdio import StdioMCP
-from cortex.routes import RouteTable
-from cortex.store import Store
-from cortex.egress import Delivery, Egress
-from cortex.turn_pipeline import run as run_pipeline
-from cortex_harness.claude import ClaudeHarness
-from cortex_harness.claude_config import claude_environment, claude_keys
+from azimuthd.surfaces.mock_cli import TerminalProvider, turn
+from azimuthd.core.contracts import InputBox, InputItem, Part, Session, Target
+from azimuthd.core.onboarding import initialize
+from azimuthd.core.mcp_stdio import StdioMCP
+from azimuthd.core.routes import RouteTable
+from azimuthd.core.store import Store
+from azimuthd.core.egress import Delivery, Egress
+from azimuthd.core.turn_pipeline import run as run_pipeline
+from azimuthd.harnesses.claude import ClaudeHarness
+from azimuthd.harnesses.claude_config import claude_environment, claude_keys
 
 
 async def smoke(args, root):
@@ -140,7 +140,7 @@ async def pipeline_smoke(root, workspace, options, marker):
         "import json; data = json.loads(" + repr(json.dumps({"marker": marker, "fixture": "disposable managed Claude integration probe"}))
         + "); print(data.get('marker', '') if isinstance(data, dict) else '')"
     )
-    from cortex.tool_reuse_guard import is_adhoc_glue_command
+    from azimuthd.core.tool_reuse_guard import is_adhoc_glue_command
     require(is_adhoc_glue_command(cmd, workspace), "probe did not meet reuse detector criteria")
     target = Target('cli', 'local')
     session = Session('pipeline', target, str(workspace), 'claude', config={
@@ -173,8 +173,8 @@ async def pipeline_smoke(root, workspace, options, marker):
                         is_adhoc_glue_command(e.get("command"), workspace))
                        for e in events if e.get("kind") == "tool_activity"], flush=True)
             require(audit.exists(), 'managed reuse gate audit absent')
-            from cortex.runner import part_from_dict
-            from cortex.contracts import TurnResult
+            from azimuthd.core.runner import part_from_dict
+            from azimuthd.core.contracts import TurnResult
             row = store.db.execute('SELECT result FROM outputs WHERE turn_id=?', (box.turn_id,)).fetchone()
             require(row is not None, 'managed output was not staged')
             result = json.loads(row[0])
@@ -187,7 +187,7 @@ async def pipeline_smoke(root, workspace, options, marker):
                     'quiet managed output or receipt')
             trace = next((root / 'native' / 'projects').glob(f'*/{result["native_session_id"]}.jsonl'), None)
             require(trace is not None, 'managed native JSONL absent')
-            replay = subprocess.run([sys.executable, '-m', 'azimuthd_tools.trace_view',
+            replay = subprocess.run([sys.executable, '-m', 'azimuthd.tools.trace_view',
                                      '--path', str(trace), '--engine', 'claude', '--preset', 'io'],
                                     capture_output=True, text=True, timeout=10)
             require(replay.returncode == 0 and marker in replay.stdout, 'managed trace-view replay')

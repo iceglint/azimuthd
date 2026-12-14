@@ -1,14 +1,4 @@
-"""Version identity for a restart-managed Python installation."""
-from importlib.metadata import PackageNotFoundError, version
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def package_version():
-    try:
-        return version('azimuthd')
-    except PackageNotFoundError:
-        from cortex import __version__
-        return __version__
-
-
-def installed_generation():
-    return 'package:' + package_version()
+forward(__name__, 'azimuthd.core.runtime.installed')

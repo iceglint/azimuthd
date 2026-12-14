@@ -24,17 +24,17 @@
   "incident_database": "",
   "components": {
     "slack": {
-      "context_provider": "cortex_slack.context:sections"
+      "context_provider": "azimuthd.surfaces.slack.context:sections"
     }
   },
   "entrypoints": {
-    "host:slack": "cortex_slack.service:run",
-    "slack": "cortex_slack.service:run"
+    "host:slack": "azimuthd.surfaces.slack.service:run",
+    "slack": "azimuthd.surfaces.slack.service:run"
   },
   "providers": {
     "slack": {
-      "factory": "cortex_slack.provider:create_provider",
-      "binding_factory": "cortex_slack.bindings:create_bindings",
+      "factory": "azimuthd.surfaces.slack.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.slack.bindings:create_bindings",
       "credential_file": "./cortex-data/slack.env",
       "legacy_config": "./cortex-data/slack-adapter/config.json",
       "legacy_db_paths": [

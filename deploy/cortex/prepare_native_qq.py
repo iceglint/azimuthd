@@ -8,8 +8,8 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
-from cortex_qq.configuration import upgrade_payload,parse_route
-from cortex_qq.retirement import replace_text,retire
+from azimuthd.surfaces.qq.configuration import upgrade_payload,parse_route
+from azimuthd.surfaces.qq.retirement import replace_text,retire
 
 
 def prepare(path,*,check_units=True):
@@ -25,13 +25,13 @@ def prepare(path,*,check_units=True):
         route=routes['qq']['groups'][gid]
         if not route.get('enabled',True):continue
         changed.extend(retire(cfg,cfg.bindings[gid],codex_home=route.get('codex_home') or cfg.bindings[gid].codex_home))
-    root.setdefault('entrypoints',{}).update({'qq-private':'cortex_qq.service:run_private',
-        'qq-public':'cortex_qq.service:run_public','activity':'cortex_qq.service:run_activity',
-        'slack':'cortex_slack.service:run','host:slack':'cortex_slack.service:run'})
+    root.setdefault('entrypoints',{}).update({'qq-private':'azimuthd.surfaces.qq.service:run_private',
+        'qq-public':'azimuthd.surfaces.qq.service:run_public','activity':'azimuthd.surfaces.qq.service:run_activity',
+        'slack':'azimuthd.surfaces.slack.service:run','host:slack':'azimuthd.surfaces.slack.service:run'})
     for platform in ('qq','slack'):
         root['providers'][platform].update(factory='cortex_'+platform+'.provider:create_provider',
             binding_factory='cortex_'+platform+'.bindings:create_bindings')
-    root.setdefault('components',{}).setdefault('qq',{}).update(context_provider='cortex_qq.context:sections')
+    root.setdefault('components',{}).setdefault('qq',{}).update(context_provider='azimuthd.surfaces.qq.context:sections')
     replace_text(route_path,json.dumps(routes,ensure_ascii=False,indent=2)+'\n')
     replace_text(path,json.dumps(root,ensure_ascii=False,indent=2)+'\n')
     actual=json.loads(route_path.read_text())

@@ -14,8 +14,8 @@
 
 ## 当前对应实现
 
-- QQ：`cortex-qq-listener`拥有OneBot连接；现有Gateway拥有可靠消息与消费者游标；QQ业务宿主在Core持久接收后确认消费。监听不导入Core Store或Core运行时。
-- Slack：`cortex-slack-listener`拥有Socket Mode连接，原生事件先提交临时待消费队列再ACK；业务宿主经本地UDS接收，确认持久接收或按规则忽略后退出暂存。队列不等模型执行完才删除，不长期归档已消费原文。
+- QQ：QQ 监听进程拥有OneBot连接；现有Gateway拥有可靠消息与消费者游标；QQ业务宿主在Core持久接收后确认消费。监听不导入Core Store或Core运行时。
+- Slack：Slack 监听进程拥有Socket Mode连接，原生事件先提交临时待消费队列再ACK；业务宿主经本地UDS接收，确认持久接收或按规则忽略后退出暂存。队列不等模型执行完才删除，不长期归档已消费原文。
 - Slack模态交互保持其原有即时响应/表单验证通路，经本地转发返回真实ACK payload；不能用普通消息的延迟消费承诺冒充平台短时效交互能力。
 
 ## 变更时如何核对
@@ -64,3 +64,65 @@ link is present. Neither the request nor a renamed or replaced link can grant
 another directory; descendant symlinks are not followed. Both `finish`
 operations validate all attachments before writing any Outbox parts or
 claiming the final request key, and transport rechecks authority when opening.
+
+## Worker spin guard
+
+The optional LivePolicy field `worker_spin_guard` is a whole object at
+defaults, platform or target scope (most specific wins). Example merge patch:
+
+```json
+{"groups":{"example:room":{"worker_spin_guard":{"mode":"observe","errors":6,"context_percent":85}}}}
+```
+
+Use `azimuthctl policy schema`, `explain`, `patch` and `rollback` for CAS edits.
+Each sample reads the hot policy; no restart is needed. Modes: off, observe
+(metrics only), steer (default), steer_and_interrupt. Missing configuration
+never enables interruption. An inherited steer_and_interrupt acts as steer:
+only a current explicit target setting can enable interruption. Inspect active sessions with `azimuthctl inspect`
+or the authorized context status API. No command or result text is stored
+in the turn's spin metrics. Drivers without native samples need no changes.
+
+A repeated failure streak of 4 or consecutive failures of 8 qualify. The
+density alternative needs at least 25% errors overall, 6 failures in the
+last 16 calls and a recent peak context ratio of 85% (or 8 failures at
+50%). Mixed batches count once for advisory purposes. One nudge per turn
+is the cooldown. Persistent errors after the nudge warn an armed child
+watch once without consuming it. Without steer support, qualifying
+telemetry can warn immediately. Interruption requires a native steer
+receipt and 12 further consecutive identical command failures with exact
+results and matching native starts after that receipt. Missing start evidence
+is advisory only. No clock, usage or step threshold interrupts a turn. The adapter
+requests native cancellation; only a terminal interrupted response closes
+custody, with the normal consumed/unconfirmed input reconciliation.
+
+## Core authority ledger (schema 18)
+
+An incoming managed input publishes provenance when its turn or steer binds.
+Outbound C2C reads the source's persisted session and turn authority, never
+walks earlier deliveries. Workers receive a task grant by reference. They
+can decline to exercise it or relay it with `narrow: "readonly"`; they cannot
+change its reference, lift that narrowing, or edit the issuer's grant.
+An authorized formal lead handoff moves the writer, not the original issuer.
+
+Use `GET /cortex/v1/grants/current` with the current task credential to read
+the live task and standing projections. An issuer uses `POST` on the same
+path with `{"summary":"…","scope":{"operations":[…],"targets":[…]}}`
+or `{"revoke":true}`. A native Owner in a private binding can explicitly
+send `!grant standing {"service":"registered-name","summary":"…","scope":{"targets":["platform:channel"],"operations":["integration"]}}`
+or `!grant standing {"grant_id":"sg_…","revoke":true}`. An installed service
+registration grants no worker authority by itself. The default standing
+table is empty.
+
+A semi-public input outsourced by the router keeps its original target and
+audience in the host ledger, across grants, C2C and handoffs. Services making
+source-based ACL decisions must read `grants.source_scope` (or the host's
+current task projection), not infer authority from the worker's route.
+The original group receives a host-authored receipt rather than private
+model output; forwarding to other targets requires a verified private
+same-owner binding.
+
+An approval requires a native challenge. The broker never wraps arbitrary
+host commands in an approval gate. The native transport receives a single
+allow/reject decision even if the Owner also chooses to remember the exact
+request in the task grant or a standing grant. Grant changes publish a
+standard `standing_grant.changed` event; no Surface rendering change is needed.

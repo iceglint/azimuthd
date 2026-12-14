@@ -1,8 +1,4 @@
-"""Process identity checks shared by source readers and managed hosts."""
-import time
-from .pool import birth
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-def alive(row):
-    if row['state'] in ('exited','lost'):return False
-    if not row['pid']:return row['state']=='starting' and time.time()-row['heartbeat']<30
-    return row['birth'] is not None and birth(row['pid'])==row['birth']
+forward(__name__, 'azimuthd.core.runtime.process')

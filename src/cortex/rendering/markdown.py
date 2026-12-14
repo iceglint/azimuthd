@@ -1,4 +1,4 @@
-"""Compatibility imports for source-span helpers now shared outside rendering."""
-from cortex.markdown_parts import MAX_MARKDOWN_CHARS, fenced_parts, part, plain_parts
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-__all__ = ['MAX_MARKDOWN_CHARS', 'fenced_parts', 'part', 'plain_parts']
+forward(__name__, 'azimuthd.core.rendering.markdown')

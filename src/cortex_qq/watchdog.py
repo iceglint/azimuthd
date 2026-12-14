@@ -1,11 +1,4 @@
-"""Standalone QQ health targets, frozen into the installed Core watchdog."""
+"""Azimuthd 0.8 compatibility module; remove in 1.0."""
+from azimuthd._legacy import forward
 
-
-def units():
-    return ('cortex-qq-private.service', 'cortex-qq-public.service')
-
-
-def health_targets(config):
-    return tuple((f'cortex-qq-{scope}.service', 'http://' +
-                  config.get(f'qq_{scope}_bind', f'127.0.0.1:{port}') + '/health')
-                 for scope, port in (('private', 18185), ('public', 18186)))
+forward(__name__, 'azimuthd.surfaces.qq.watchdog')

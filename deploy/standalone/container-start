@@ -2,14 +2,16 @@
 # Start the standalone Core API or run a local command, without a Git checkout.
 set -eu
 umask 077
-if [ ! -f "$CORTEX_CONFIG" ]; then
-  if [ "$CORTEX_CONFIG" != "$CORTEX_DATA_DIR/config.json" ]; then
-    echo "Mount the requested CORTEX_CONFIG before starting." >&2
+config=${AZIMUTH_CONFIG-${CORTEX_CONFIG-/var/lib/cortex/config.json}}
+data=${AZIMUTH_DATA_DIR-${CORTEX_DATA_DIR-/var/lib/cortex}}
+if [ ! -f "$config" ]; then
+  if [ "$config" != "$data/config.json" ]; then
+    echo "Mount the requested AZIMUTH_CONFIG before starting." >&2
     exit 1
   fi
   cli=azimuthctl
   command -v "$cli" >/dev/null 2>&1 || cli=cortexctl
-  "$cli" init --data-dir "$CORTEX_DATA_DIR" >/dev/null
+  "$cli" init --data-dir "$data" >/dev/null
 fi
 if [ "$1" = serve ]; then
   exec azimuthctl serve

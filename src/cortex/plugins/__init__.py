@@ -1,5 +1,4 @@
-"""Portable plugin catalog and host-side authorization tools."""
+"""Azimuthd 0.8 compatibility package; remove in 1.0."""
+from azimuthd._legacy import package
 
-from pkgutil import extend_path
-
-__path__ = extend_path(__path__, __name__)
+__getattr__, __dir__ = package(__name__, 'azimuthd.core.plugins')

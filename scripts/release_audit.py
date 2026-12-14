@@ -8,6 +8,7 @@ import hashlib
 import io
 import stat
 import tarfile
+import textwrap
 import tomllib
 import json
 from pathlib import Path
@@ -16,14 +17,14 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ADAPTERS = {'cortex_slack', 'cortex_qq'}
-CORE = {'azimuthd_tools', 'cortex', 'cortex_harness', 'cortex_input', 'cortex_router'}
-OFFICIAL_PLUGINS = 'cortex_plugins'
+ADAPTERS = {'cortex_slack', 'cortex_qq', 'azimuthd.surfaces.slack', 'azimuthd.surfaces.qq'}
+CORE = {'azimuthd_tools', 'cortex', 'cortex_harness', 'cortex_input', 'cortex_router',
+        'azimuthd', 'azimuthd.core', 'azimuthd.harnesses', 'azimuthd.router', 'azimuthd.tools'}
+OFFICIAL_PLUGINS = {'cortex_plugins', 'azimuthd.plugins'}
 SOURCE_PACKAGES = {
-    'azimuthd_tools', 'azimuthd_site', 'cortex', 'cortex_harness', 'cortex_im',
+    'azimuthd', 'azimuthd_tools', 'azimuthd_site', 'cortex', 'cortex_harness', 'cortex_im',
     'cortex_input', 'cortex_plugins', 'cortex_qq', 'cortex_router', 'cortex_slack',
 }
 PLATFORM_MIGRATION_ALLOWLIST = {
@@ -38,10 +39,13 @@ PUBLIC_TREES = ('src', 'packages', 'deploy', 'docs', 'examples', '.github')
 PUBLIC_TESTS = (
     'test_upgrade_rehearsal.py',
     'test_router_policy.py',
+    'test_d3_model_policy.py',
+    'test_native_audio_policy.py',
     "test_slack_goal_canvas_links.py",
     'test_context_idle_policy.py',
     'contracts/test_live_policy_e2e.py',
     'test_bwrap_sandbox.py',
+    'test_d2_authority.py',
     'test_harness_conformance.py',
     'test_im_inbound.py',
     'test_route_view.py',
@@ -184,6 +188,8 @@ def privacy_findings(rel, data):
 
 
 def workflow_yaml_findings(rel, data):
+    import yaml
+
     try:
         workflow = yaml.safe_load(data)
     except (yaml.YAMLError, ValueError) as exc:
@@ -209,7 +215,7 @@ def _source_imports(node):
         candidates = [node.args[0].value]
     else:
         return ()
-    return tuple(name.partition('.')[0] for name in candidates)
+    return tuple(candidates)
 
 
 def _platform_branch_nodes(tree):
@@ -249,7 +255,217 @@ def _platform_branch_nodes(tree):
             else:
                 nodes.extend(expression for expression in expressions if hasattr(expression, 'lineno')
                              and platform_selector(expression))
+    nodes.extend(_dict_dispatch_nodes(tree, platform_selector))
     return sorted({node.lineno: node for node in nodes}.values(), key=lambda node: node.lineno)
+
+
+_DAG = {
+    'tools': set(),
+    'core': {'tools'},
+    'router': {'core', 'tools'},
+    'im': {'core', 'tools'},
+    'surfaces': {'core', 'im', 'tools'},
+    'harnesses': {'core', 'tools'},
+    'plugins': {'core'},
+}
+_CORE_PRIVATE = frozenset({'store', 'runner', 'turn_pipeline', 'service', 'service_workers'})
+_CUSTODY_SQL = re.compile(
+    r'\b(?:from|join|into|update)\s+(main\.)?'
+    r'(sessions|inbox|turns|outputs|deliveries|delivery_parts|wakeups|workers|imports|leases|incidents|calibration_drafts)\b',
+    re.IGNORECASE,
+)
+_TRANSITION_SUPPORT = frozenset({'azimuthd._legacy'})
+_SHIMS = SOURCE_PACKAGES - {'azimuthd', 'azimuthd_site'}
+
+
+def _relative_targets(node, module, is_package):
+    if isinstance(node, ast.ImportFrom):
+        base = node.module or ''
+        if node.level:
+            package = module.split('.') if is_package else module.split('.')[:-1]
+            if node.level > len(package):
+                return ()
+            base = '.'.join(filter(None, ('.'.join(package[:len(package) + 1 - node.level]), base)))
+        return (base, *(f'{base}.{item.name}' for item in node.names if item.name != '*'))
+    return _source_imports(node)
+
+
+def _shim_is_thin(tree):
+    body = tree.body[1:] if ast.get_docstring(tree) else tree.body
+    if len(body) != 2 or not isinstance(body[0], ast.ImportFrom) or body[0].module != 'azimuthd._legacy':
+        return False
+    imports = [(item.name, item.asname) for item in body[0].names]
+    stmt = body[1]
+    if imports == [('package', None)] and isinstance(stmt, ast.Assign):
+        if len(stmt.targets) != 1 or ast.unparse(stmt.targets[0]) != '(__getattr__, __dir__)':
+            return False
+        call = stmt.value
+        helper = 'package'
+    elif imports == [('forward', None)] and isinstance(stmt, ast.Expr):
+        call = stmt.value
+        helper = 'forward'
+    else:
+        return False
+    return (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == helper
+            and len(call.args) == 2 and not call.keywords
+            and isinstance(call.args[0], ast.Name) and call.args[0].id == '__name__'
+            and isinstance(call.args[1], ast.Constant) and isinstance(call.args[1].value, str)
+            and call.args[1].value.split('.')[:1] == ['azimuthd']
+            and call.args[1].value.split('.')[1:2] in ([layer] for layer in _DAG))
+
+
+def _local_alias_scopes(scope, identifies, inherited=frozenset()):
+    """Collect simple may-aliases within each scope without evaluating Python."""
+    nested, nodes, bindings = [], [], {}
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            nested.append(node)
+            continue
+        nodes.append(node)
+        pending.extend(ast.iter_child_nodes(node))
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign):
+            targets, value = [node.target], node.value
+        elif isinstance(node, ast.withitem):
+            targets, value = [node.optional_vars], node.context_expr
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                bindings.setdefault(target.id, []).append(value)
+    shadowed = set(bindings)
+    if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        shadowed.update(node.arg for node in ast.iter_child_nodes(scope.args) if isinstance(node, ast.arg))
+    aliases = set(inherited) - shadowed
+    while True:
+        added = {name for name, values in bindings.items() if name not in aliases
+                 and any(identifies(value, aliases) for value in values)}
+        if not added:
+            break
+        aliases.update(added)
+    yield nodes, bindings, aliases
+    for node in nested:
+        yield from _local_alias_scopes(node, identifies, aliases)
+
+
+def _dict_dispatch_nodes(tree, selects_key):
+    """A dynamic lookup in a locally visible table keyed by a concrete backend."""
+    def table(node, aliases):
+        return (isinstance(node, ast.Name) and node.id in aliases
+                or isinstance(node, ast.Dict)
+                and any(key is not None and selects_key(key) for key in node.keys))
+
+    for nodes, _, aliases in _local_alias_scopes(tree, table):
+        for node in nodes:
+            if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+                mapping, key = node.value, node.slice
+            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr == 'get' and node.args):
+                mapping, key = node.func.value, node.args[0]
+            else:
+                continue
+            if not isinstance(key, (ast.Constant, ast.Slice)) and table(mapping, aliases):
+                yield node
+
+
+def _harness_branch_nodes(tree):
+    names = {'codex', 'agy', 'dsh', 'claude', 'opencode'}
+
+    def harness_key(node):
+        return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in names
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and node.value in (
+                'dsh-web', 'dsh_web', 'dsh-plugin-azimuthd', 'agy_empty_terminal_response'):
+            yield node
+            continue
+        if not isinstance(node, (ast.Compare, ast.Match)):
+            continue
+        parts = tuple(ast.walk(node))
+        keys = {p.id if isinstance(p, ast.Name) else p.attr for p in parts if isinstance(p, (ast.Name, ast.Attribute))}
+        selects_harness = any(key in {'backend', 'harness', 'provider', 'preferred_harness', 'primary'}
+                               or key.endswith(('_backend', '_harness')) for key in keys)
+        if selects_harness and any(harness_key(p) for p in parts):
+            yield node
+    yield from _dict_dispatch_nodes(tree, harness_key)
+
+
+def _core_store_handle(node, aliases):
+    if isinstance(node, ast.Name):
+        return node.id in aliases
+    if isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr == 'cursor':
+            return _core_store_handle(func.value, aliases)
+        if node.args and (isinstance(func, ast.Name) and func.id == 'closing'
+                          or isinstance(func, ast.Attribute) and func.attr == 'closing'
+                          and isinstance(func.value, ast.Name) and func.value.id == 'contextlib'):
+            return _core_store_handle(node.args[0], aliases)
+    if not isinstance(node, ast.Attribute) or node.attr != 'db':
+        return False
+    owner = node.value
+    return (isinstance(owner, ast.Name) and owner.id in {'store', 'core'}
+            or isinstance(owner, ast.Attribute) and owner.attr in {'store', 'core'})
+
+
+def _custody_sql_nodes(tree):
+    """Recognize Core-Store SQL via connections, cursors and their local aliases.
+
+    Match actual Core table names, not a Surface's own tables or connections
+    to historical platform databases of a different schema.
+    """
+    for nodes, bindings, aliases in _local_alias_scopes(tree, _core_store_handle):
+        for node in nodes:
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in {'execute', 'executemany', 'executescript'} and node.args):
+                bound_core = _core_store_handle(node.func.value, aliases)
+                statement = node.args[0]
+                fragments = bindings.get(statement.id, ()) if isinstance(statement, ast.Name) else (statement,)
+                for fragment in fragments:
+                    if fragment is None:
+                        continue
+                    sql = ' '.join(part.value for part in ast.walk(fragment)
+                                   if isinstance(part, ast.Constant) and isinstance(part.value, str))
+                    for match in _CUSTODY_SQL.finditer(sql):
+                        if bound_core or match.group(1):
+                            yield node.lineno, match.group(2).lower()
+
+
+def _canonical_findings(tree, rel):
+    name = rel.as_posix()
+    module = '.'.join(rel.with_suffix('').parts[1:]).removesuffix('.__init__')
+    parts = module.split('.')
+    layer = parts[1] if len(parts) > 1 else None
+    for node in ast.walk(tree):
+        for target in set(_relative_targets(node, module, rel.name == '__init__.py')):
+            head, _, remainder = target.partition('.')
+            dependency, _, symbol = remainder.partition('.')
+            if head in _SHIMS or head == 'azimuthd_site' or target in _TRANSITION_SUPPORT:
+                yield dict(kind='dependency_dag', file=name, line=node.lineno, target=target)
+            elif head != 'azimuthd' or not dependency:
+                continue
+            elif layer != dependency and dependency not in _DAG.get(layer, ()):
+                yield dict(kind='dependency_dag', file=name, line=node.lineno, target=target)
+            elif (layer in {'surfaces', 'harnesses', 'plugins'} and dependency == 'core'
+                  and symbol.partition('.')[0] in _CORE_PRIVATE):
+                yield dict(kind='core_spi_boundary', file=name, line=node.lineno, target=target)
+            elif (layer == dependency == 'surfaces' and len(parts) > 2
+                  and parts[2] in {'slack', 'qq'} and symbol.partition('.')[0] in ({'slack', 'qq'} - {parts[2]})):
+                yield dict(kind='dependency_dag', file=name, line=node.lineno, target=target)
+    if layer == 'core' and name not in PLATFORM_MIGRATION_ALLOWLIST:
+        for node in _platform_branch_nodes(tree):
+            yield dict(kind='core_surface_branch', file=name, line=node.lineno)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and node.value in ('CORTEX_SLACKCTL', 'AZIMUTH_SLACKCTL', 'slackctl'):
+                yield dict(kind='core_surface_branch', file=name, line=node.lineno)
+        for node in _harness_branch_nodes(tree):
+            yield dict(kind='core_harness_branch', file=name, line=node.lineno)
+    elif layer in {'surfaces', 'harnesses', 'plugins'}:
+        for line, table in _custody_sql_nodes(tree):
+            yield dict(kind='core_spi_sql', file=name, line=line, target=table)
 
 
 def architecture_findings(root, members):
@@ -259,6 +475,8 @@ def architecture_findings(root, members):
     # Architecture also covers source omitted from the release manifest.
     sources = set(members) | {path.relative_to(root).as_posix()
                               for path in (root / 'src').rglob('*.py')}
+    canonical_layout = any(path.startswith('src/azimuthd/') for path in sources)
+    observed_shims = {}
     for name in sorted(sources):
         rel = Path(name)
         if len(rel.parts) < 3 or rel.parts[0] != 'src' or rel.suffix != '.py':
@@ -270,11 +488,24 @@ def architecture_findings(root, members):
         try:
             source = path.read_text(encoding='utf-8')
             tree = ast.parse(source, filename=name)
-        except (OSError, SyntaxError):
+        except (OSError, SyntaxError) as exc:
+            if canonical_layout:
+                findings.append(dict(kind='source_unreadable', file=name, line=getattr(exc, 'lineno', 0)))
+            continue
+        if canonical_layout:
+            if package == 'azimuthd' and name != 'src/azimuthd/_legacy.py':
+                findings.extend(_canonical_findings(tree, rel))
+            elif package in _SHIMS:
+                if not _shim_is_thin(tree):
+                    findings.append(dict(kind='compatibility_shim', file=name, line=1))
+                else:
+                    module = '.'.join(rel.with_suffix('').parts[1:]).removesuffix('.__init__')
+                    observed_shims[module] = tree.body[-1].value.args[1].value
             continue
 
         for node in ast.walk(tree):
             for target in _source_imports(node):
+                target = target.partition('.')[0]
                 denied = (
                     package == 'cortex' and target in core_denied
                     or package in {'cortex_im', 'cortex_plugins'}
@@ -285,19 +516,36 @@ def architecture_findings(root, members):
                     findings.append(dict(kind='dependency_dag', file=name,
                                          line=getattr(node, 'lineno', 0), target=target))
 
-        if package != 'cortex' or name in PLATFORM_MIGRATION_ALLOWLIST:
+        if _package(rel) not in {'cortex', 'azimuthd.core'} or name in PLATFORM_MIGRATION_ALLOWLIST:
             continue
         for node in _platform_branch_nodes(tree):
             findings.append(dict(kind='core_surface_branch', file=name, line=node.lineno))
+
+    if canonical_layout:
+        manifest = 'src/azimuthd/core/_compat_selectors.json'
+        try:
+            declared_shims = json.loads((root / manifest).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            declared_shims = None
+        if declared_shims != observed_shims:
+            if not isinstance(declared_shims, dict):
+                declared_shims = {}
+            for module in sorted(declared_shims.keys() | observed_shims.keys()):
+                if declared_shims.get(module) != observed_shims.get(module):
+                    findings.append(dict(kind='selector_shim_mismatch', file=manifest, line=1, target=module))
+            if not declared_shims and not observed_shims:
+                findings.append(dict(kind='selector_shim_mismatch', file=manifest, line=1))
 
     for name in sorted(PLATFORM_MIGRATION_ALLOWLIST & sources):
         try:
             source = (root / name).read_text(encoding='utf-8')
         except OSError:
             continue
+        if source.startswith('"""Azimuthd 0.8 compatibility'):
+            continue
         if not _MIGRATION_RETIREMENT.search(source):
             findings.append(dict(kind='migration_retirement_missing', file=name, line=1))
-    return findings
+    return sorted(findings, key=lambda item: (item['file'], item['line'], item['kind'], item.get('target', ''))) if canonical_layout else findings
 
 
 def import_closure_findings(root, members):
@@ -340,6 +588,11 @@ def import_closure_findings(root, members):
                 function_name = function.id if isinstance(function, ast.Name) else getattr(function, 'attr', '')
                 if function_name in {'import_module', '__import__'}:
                     targets = [node.args[0].value]
+            elif (isinstance(node, ast.Call) and len(node.args) == 2
+                  and _call_name(node.func) in {'package', 'forward'}
+                  and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
+                  and path.parts[1].startswith(('cortex', 'azimuthd_tools'))):
+                targets = [node.args[1].value]
             for target in sorted(set(targets)):
                 if target.partition('.')[0] not in local_packages:
                     continue
@@ -350,6 +603,192 @@ def import_closure_findings(root, members):
                     findings.append(dict(kind='unshipped_import', file=name, line=node.lineno,
                                          target=target))
     return findings
+
+
+_LOCAL_MODULE = re.compile(r'(?:cortex|azimuthd)(?:_\w+)?$')
+_TEST_MODULE = re.compile(r'(?:test_\w+|tests)$')
+_CODE_IMPORT = re.compile(r'(?m)^\s*(?:from\s+\S+\s+import\s|import\s+)|\b(?:import_module|__import__)\(')
+
+
+def _import_nodes(tree, offset=0):
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.Call)):
+            yield node, node.lineno + offset
+
+
+def _call_name(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    return node.attr if isinstance(node, ast.Attribute) else ''
+
+
+def _python_fragments(tree):
+    """Yield parseable literal Python (e.g. subprocess -c, exec, fixture source)."""
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Constant) and isinstance(node.value, str)
+                and _CODE_IMPORT.search(node.value)):
+            try:
+                yield ast.parse(textwrap.dedent(node.value)), node.lineno - 1
+            except SyntaxError:
+                continue  # Prose or a fragment requiring runtime interpolation.
+
+
+def test_import_findings(root, members):
+    """Resolve project-owned imports without importing candidate code."""
+    src_modules = {name[4:-3].replace('/', '.').removesuffix('.__init__')
+                   for name in members if name.startswith('src/') and name.endswith('.py')}
+    test_modules = {name[:-3].replace('/', '.').removesuffix('.__init__')
+                    for name in members if name.startswith('tests/') and name.endswith('.py')}
+    test_dirs = {module.rpartition('.')[0] for module in test_modules}
+    test_dirs |= {part for module in test_dirs for part in (module, module.rpartition('.')[0]) if part}
+    findings = set()
+    for name in sorted(members):
+        if not name.startswith('tests/') or not name.endswith('.py') or not (root / name).is_file():
+            continue
+        try:
+            tree = ast.parse((root / name).read_bytes(), filename=name)
+        except SyntaxError as exc:
+            findings.add(('test_syntax', name, exc.lineno or 0, ''))
+            continue
+        package = name.rpartition('/')[0].replace('/', '.')
+
+        def resolve(target):
+            head = target.partition('.')[0]
+            if _LOCAL_MODULE.fullmatch(head):
+                return target in src_modules
+            if head == 'tests':
+                return target in test_modules or target in test_dirs
+            if (_TEST_MODULE.fullmatch(head) or f'{package}.{head}' in test_modules
+                    or (root / name).parent.joinpath(head + '.py').is_file()):
+                return f'{package}.{target}' in test_modules
+            # Absolute stdlib and third-party imports are not manifest members.
+            return True
+
+        for fragment, offset in [(tree, 0), *_python_fragments(tree)]:
+            for node, line in _import_nodes(fragment, offset):
+                targets = []
+                if isinstance(node, ast.Import):
+                    targets = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    base = node.module or ''
+                    if node.level:
+                        if offset and not (base.startswith('test_') or any(a.name.startswith('test_') for a in node.names)):
+                            continue  # Literal Python may be written into a synthetic package.
+                        parts = package.split('.')
+                        if node.level > len(parts):
+                            findings.add(('unshipped_test_import', name, line, '.' * node.level + base))
+                            continue
+                        base = '.'.join(filter(None, (*parts[:len(parts) + 1 - node.level], base)))
+                    targets = [base]
+                    for alias in node.names:
+                        child = f'{base}.{alias.name}'
+                        # A from-import can also name an attribute. For a test
+                        # namespace (no __init__) only submodules can resolve.
+                        for stem in ('src/', ''):
+                            leaf = root / stem / child.replace('.', '/')
+                            if leaf.with_suffix('.py').is_file() or (leaf / '__init__.py').is_file():
+                                targets.append(child)
+                                break
+                        else:
+                            if alias.name != '*' and base in test_dirs and (alias.name.startswith('test_') or base not in test_modules):
+                                targets.append(child)
+                elif (isinstance(node, ast.Call) and node.args and _call_name(node.func) in {'import_module', '__import__'}
+                      and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+                    targets = [node.args[0].value]
+                for target in targets:
+                    if not resolve(target):
+                        findings.add(('unshipped_test_import', name, line, target))
+    return [dict(kind=kind, file=name, line=line, target=target)
+            for kind, name, line, target in sorted(findings)]
+
+
+_MODULE_REF = re.compile(
+    r'(?<![\w.-])python(?:[23](?:\.\d+)?)?(?:\s+-[A-Za-z]+)*\s+-m\s+'
+    r'((?:cortex|azimuthd)(?:_\w+)?(?:\.\w+)*)\b'
+)
+_CLI_REF = re.compile(
+    r'(?<![\w/.-])(?P<path>bin/)?(?P<command>(?:cortex|azimuthd?|gpu)-[\w-]+(?:\.py)?)'
+    r'(?![\w/-]|\.\w|[:*])'
+)
+
+
+# These are explicit source-layout probes, not promises to ship wrappers.
+# Each call either tests existence before use or resolves an installed equivalent.
+_SOURCE_PROBES = {
+    ('src/azimuthd/surfaces/qq/bindings.py', 'bin/' + 'cortex-task'),
+}
+_EXAMPLE_GUIDES = {'docs/writing-plugins.md', 'docs/writing-plugins.zh.md'}
+
+
+def _cli_context(name, line, hit):
+    target = hit[0]
+    if target.endswith('-') or target.startswith('bin/') or name.startswith(('README', 'docs/')):
+        return not target.endswith('-')
+    before, after = line[:hit.start()], line[hit.end():]
+    # Distinguish names of services, markers, cache keys and log prefixes
+    # from invocations: command position, inline docs, CLI strings and argv.
+    if name == 'src/azimuthd/core/wakeups.py' and target == 'cortex-' 'workers' and after.startswith(chr(96) + ' via '):
+        return False  # The module docstring names a service, not a command.
+    if before.endswith('[') and not after.startswith(("'", '"')):
+        return False
+    return (not before.strip() or before.endswith('`')
+            or bool(re.search(r'(?:command=|[;&|]\s*|(?:sudo|exec|env)\s+|\[\s*[\"\'])$', before))
+            or bool(re.match(r'\s+(?:--?\w|[a-z][\w-]*(?:\s|$|[\"\']))', after)
+                    and before.endswith(("'", '"', '`'))))
+
+
+def entrypoint_findings(root, members):
+    project = tomllib.loads((root / 'pyproject.toml').read_text()) if (root / 'pyproject.toml').is_file() else {}
+    scripts = project.get('project', {}).get('scripts', {})
+    example_commands = {Path(name).name for name in members if name.startswith('examples/plugins/')}
+    findings = set()
+    for name in sorted(members):
+        if not name.startswith(('src/', 'docs/', 'deploy/', 'bin/', 'scripts/', 'README')):
+            continue
+        try:
+            data = (root / name).read_text(encoding='utf-8')
+        except (FileNotFoundError, UnicodeDecodeError):
+            continue
+        texts = [(data, 0)]
+        if name.endswith('.py'):
+            try:
+                tree = ast.parse(data, filename=name)
+            except SyntaxError:
+                pass  # Syntax is reported by the source audit.
+            else:
+                # Python folds adjacent literals. Also scan their rendered text
+                # (including escapes in prompt and help strings).
+                texts.extend((node.value, node.lineno - 1) for node in ast.walk(tree)
+                             if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                             and node.value not in data and any(c.isspace() for c in node.value))
+        for content, offset in texts:
+            for line_no, line in enumerate(content.splitlines(), 1 + offset):
+                for hit in _MODULE_REF.finditer(line):
+                    target = hit[1]
+                    module = 'src/' + target.replace('.', '/')
+                    if module + '.py' not in members and module + '/__main__.py' not in members:
+                        findings.add((name, line_no, target))
+                for hit in _CLI_REF.finditer(line):
+                    target = hit[0]
+                    if not _cli_context(name, line, hit) or (name, target) in _SOURCE_PROBES:
+                        continue
+                    if name in _EXAMPLE_GUIDES and target in example_commands:
+                        continue
+                    if hit['path'] and target in members:
+                        continue
+                    if not hit['path'] and hit['command'] in scripts:
+                        continue
+                    findings.add((name, line_no, target))
+    return [dict(kind='unshipped_entrypoint', file=name, line=line, target=target)
+            for name, line, target in sorted(findings)]
+
+
+def _package(rel):
+    parts = rel.parts
+    if len(parts) > 3 and parts[1] == 'azimuthd':
+        depth = 4 if parts[2:4] in {('surfaces', 'qq'), ('surfaces', 'slack')} else 3
+        return '.'.join(parts[1:depth])
+    return parts[1] if len(parts) > 1 else None
 
 
 def audit(root, scope='all', exclude_qq=False):
@@ -369,15 +808,15 @@ def audit(root, scope='all', exclude_qq=False):
             if not file.is_file():
                 findings.append(dict(kind='missing', file=name, line=0))
                 continue
-            pkg = rel.parts[1] if tree == 'src' else None
-            if scope == 'core' and pkg not in CORE or scope in ('slack','qq') and pkg != 'cortex_'+scope:
+            pkg = _package(rel) if tree == 'src' else None
+            if scope == 'core' and pkg not in CORE or scope in ('slack','qq') and pkg not in {'cortex_'+scope, 'azimuthd.surfaces.'+scope}:
                 continue
             data = file.read_bytes()
-            if not (exclude_qq and pkg == 'cortex_qq'):
+            if not (exclude_qq and pkg in {'cortex_qq', 'azimuthd.surfaces.qq'}):
                 findings.extend(privacy_findings(rel, data))
             if rel.parent == Path('.github/workflows') and rel.suffix in {'.yml', '.yaml'}:
                 findings.extend(workflow_yaml_findings(rel, data))
-            if file.suffix != '.py' or pkg not in CORE | ADAPTERS | {OFFICIAL_PLUGINS}:
+            if file.suffix != '.py' or tree != 'src':
                 continue
             try:
                 syntax = ast.parse(data, filename=str(rel))
@@ -392,15 +831,19 @@ def audit(root, scope='all', exclude_qq=False):
                 else:
                     continue
                 for name in names:
-                    target = name.partition('.')[0]
+                    target = _package(Path('src', *name.split('.'), 'module.py'))
+                    if pkg in SOURCE_PACKAGES - {'azimuthd'} and target.startswith('azimuthd.'):
+                        continue  # Forwarding shims are checked by the layout audit.
                     if ((target in ADAPTERS and target != pkg) or target == 'azimuthd_site'
-                        or (target == OFFICIAL_PLUGINS and pkg != OFFICIAL_PLUGINS)
-                        or (pkg == OFFICIAL_PLUGINS and target in CORE - {'cortex'})):
+                        or (target in OFFICIAL_PLUGINS and pkg not in OFFICIAL_PLUGINS)
+                        or (pkg in OFFICIAL_PLUGINS and target in CORE - {'cortex', 'azimuthd.core'})):
                         findings.append(dict(kind='import', file=str(rel), line=node.lineno, target=name))
     if scope in {'all', 'core'}:
         findings.extend(architecture_findings(root, members))
     if scope == 'all':
         findings.extend(import_closure_findings(root, members))
+        findings.extend(test_import_findings(root, members))
+        findings.extend(entrypoint_findings(root, members))
     if scope == 'all' and root == ROOT:
         for name in sorted(set(PUBLIC_FILES) - members):
             findings.append(dict(kind='unregistered_public_file', file=name, line=0))
@@ -463,15 +906,15 @@ def verify_wheel(root, path, exclude_qq=False):
     actual, metadata = {}, {}
     for name, data in files.items():
         top, _, rest = name.partition('/')
-        if not (exclude_qq and top == 'cortex_qq'):
+        if not (exclude_qq and name.startswith(('cortex_qq/', 'azimuthd/surfaces/qq/'))):
             findings.extend(privacy_findings(Path(name), data if rest != 'RECORD' else b''))
         if _DIST_INFO.fullmatch(top):
             metadata[name] = data
         else:
             actual[name] = data
     if exclude_qq:
-        expected = {name: data for name, data in expected.items() if not name.startswith('cortex_qq/')}
-        actual = {name: data for name, data in actual.items() if not name.startswith('cortex_qq/')}
+        expected = {name: data for name, data in expected.items() if not name.startswith(('cortex_qq/', 'azimuthd/surfaces/qq/'))}
+        actual = {name: data for name, data in actual.items() if not name.startswith(('cortex_qq/', 'azimuthd/surfaces/qq/'))}
     findings.extend(same_members(expected, actual, 'wheel'))
 
     dist_dirs = {name.split('/')[0] for name in metadata}
@@ -539,7 +982,7 @@ def import_smoke(root):
 import importlib, sys
 class Block:
     def find_spec(self, fullname, *args):
-        if fullname.split('.')[0] in ('cortex_slack','cortex_qq','slack_sdk'):
+        if fullname.startswith(('azimuthd.surfaces.slack', 'azimuthd.surfaces.qq')) or fullname.split('.')[0] in ('cortex_slack','cortex_qq','slack_sdk'):
             raise RuntimeError('unexpected adapter import: '+fullname)
 sys.meta_path.insert(0,Block())
 sys.path.insert(0,sys.argv[1])
@@ -562,10 +1005,17 @@ if __name__ == '__main__':
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--candidate', type=Path,
                         help='Statically audit a candidate checkout without importing its code')
+    parser.add_argument('--architecture-only', action='store_true', help='Run the standard-library AST architecture gate')
+    parser.add_argument('--entrypoints-only', action='store_true', help='Only check public command and module references')
     args = parser.parse_args()
     root = args.candidate.resolve(strict=True) if args.candidate else ROOT
-    issues = audit(root, args.scope, args.exclude_qq)
-    if not args.candidate:
+    if args.architecture_only:
+        issues = architecture_findings(root, members_for(root))
+    elif args.entrypoints_only:
+        issues = entrypoint_findings(root, members_for(root))
+    else:
+        issues = audit(root, args.scope, args.exclude_qq)
+    if not (args.candidate or args.entrypoints_only or args.architecture_only):
         issues.extend(import_smoke(root))
     if args.wheel:
         issues.extend(verify_wheel(root, args.wheel, args.exclude_qq))
