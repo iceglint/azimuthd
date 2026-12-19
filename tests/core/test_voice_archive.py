@@ -3,6 +3,7 @@ import asyncio
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+import shutil
 from types import SimpleNamespace
 import wave
 
@@ -46,6 +47,8 @@ def background(monkeypatch, db, recognize):
 
 @pytest.mark.asyncio
 async def test_native_never_joins_but_text_joins_and_history_catches_up(recording, monkeypatch, tmp_path):
+    if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+        pytest.skip('ffmpeg and ffprobe are optional local audio tools')
     db, session, items = recording
     entered, release = asyncio.Event(), asyncio.Event()
     calls = []
@@ -167,10 +170,11 @@ async def test_foreground_first_and_native_replay(recording, monkeypatch):
     release.set()
     await asyncio.gather(work, text)
     assert db.db.execute('SELECT transcript FROM voice_archive').fetchone()[0] == 'exact text'
-    replay = replace(items[0], parts=items[0].parts + (Part('text', text='derived'),),
-                     source_context={'prepared_audio': [{'part_index': 3, 'ordinal': 0}]})
-    raw, = await native_audio.prepare(session, (replay,), rec, supports_audio=True)
-    assert [p.kind for p in raw.parts] == ['text', 'audio', 'text']
+    if shutil.which('ffmpeg') and shutil.which('ffprobe'):
+        replay = replace(items[0], parts=items[0].parts + (Part('text', text='derived'),),
+                         source_context={'prepared_audio': [{'part_index': 3, 'ordinal': 0}]})
+        raw, = await native_audio.prepare(session, (replay,), rec, supports_audio=True)
+        assert [p.kind for p in raw.parts] == ['text', 'audio', 'text']
 
 
 @pytest.mark.asyncio
