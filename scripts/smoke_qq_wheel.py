@@ -201,6 +201,13 @@ async def run(root, fixture, renderer_runtime=None, managed=False):
             str(PUBLIC): {'access': 'public'}, str(AZ_LIKE): {'preset': 'az_like'},
         }
         save(routes, route_doc)
+        for group in (PUBLIC, AZ_LIKE):
+            codex_dir = state / 'public' / str(group) / 'codex-home'
+            codex_dir.mkdir(parents=True, exist_ok=True)
+            codex_dir.chmod(0o700)
+            auth = codex_dir / 'auth.json'
+            auth.write_text(json.dumps({'tokens': {'access_token': 'fixture-public-codex-token'}}) + '\n')
+            auth.chmod(0o600)
         assert not list(state.rglob('history.sqlite3'))
         update = json.loads(cli('update', '--config', str(config), '--status', '--json'))
         save(root / 'update-status.json', update)
