@@ -1,13 +1,13 @@
 """Install only a reference DreamEngine config; init never arms jobs."""
 import shlex
 
-from azimuthd.core.config_guard import check_file, require_service_user
+from azimuthd.tools.process.config_guard import check_file, require_service_user
 
-from azimuthd.core.plugin_registry import Plugin, deferred
+from azimuthd.core.capabilities.plugins.plugin_registry import Plugin, deferred
 
 
 def options(parser):
-    from .schema import PRESETS
+    from azimuthd.plugins.dreaming.schema import PRESETS
 
     parser.add_argument('--enable-dreaming', action='store_true')
     parser.add_argument('--dream-preset', choices=('starter', *PRESETS))
@@ -22,7 +22,7 @@ def initialize(setup):
     setup.results.update(dreaming_enabled=enabled, dreaming_config_path=None)
     if not enabled:
         return
-    from .schema import preset_config
+    from azimuthd.plugins.dreaming.schema import preset_config
 
     dream = data / 'dreaming.json'
     setup.config['dreaming_config'] = setup.results['dreaming_config_path'] = str(dream)
@@ -41,7 +41,7 @@ def doctor(cfg, path, data):
             return 'not configured (optional)'
         dream = path.parent / cfg['dreaming_config']
         check_file(dream, require_service_user(data))
-        from .schema import DreamConfig
+        from azimuthd.plugins.dreaming.schema import DreamConfig
 
         return f'{len(DreamConfig.load(dream).jobs)} configured jobs'
     return {'dreaming_config': inspect}

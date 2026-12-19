@@ -80,20 +80,21 @@ Declare a fixed-model role with either of these model specifications.
 Provider objects include an explicit `provider` field. OpenCode also accepts
 `opencode/provider/model`. Provider model IDs retain vendor slashes. For a custom
 pool with multiple protocols, declare the supported `wire_api` values and its
-ordered `fallback_routes` in the provider registry. [Pool configuration](cortex/custom-provider-fallback.md)
+ordered `fallback_routes` in the provider registry. [Pool configuration](custom-provider-fallback.md)
 
 AGY account registries provide credentials for the exact same model. The primary
 account and configured secondary accounts are considered before the next model
 candidate, including when model fallback is disabled. Each account has separate
-native history and cooldowns. A model family change always requires a declared
+native history and quota scopes. A model family change always requires a declared
 model candidate. Old `agy_family_fallback_model` values have no routing effect.
 
-## Failure and cooldown behavior
+## Turn-local failure and fallback
 
 | Evidence | Action |
 | --- | --- |
-| Hard quota, invalid credentials or gateway model forbidden | Record the matching cooldown and consider the next declared candidate when the failed request has no output or side effects |
-| Transient 429, overload, reset or timeout | Retry the same route with `transient_retry` backoff, then consider the next declared candidate without shared cooldown |
+| Hard quota, invalid upstream credentials or gateway model forbidden | Consider the next declared candidate when the failed request has no output or side effects |
+| Missing local credentials or login | Report the missing local setup. If a backup is configured, it can still be attempted under the same replay rules |
+| Transient 429, overload, reset or timeout | Retry the same route with `transient_retry` backoff, then consider the next declared candidate |
 | Invalid input, context overflow, refusal, missing local model/configuration or cancellation | Stop with the original error |
 | Uncertain submitted outcome | Stop automatic replay and switching |
 | Answer output or side effects | Stop cross-candidate switching and replay of the original request. Confirmed transient terminal failures may continue the same native session using references to prior input and work |
@@ -102,7 +103,9 @@ Read-only tool observations retain their existing side-effect classification.
 Custom-provider model failures use a harness/provider/model quota domain.
 Authentication uses a provider credential domain shared by its configured
 protocols. OpenCode separates provider/model quota from provider authentication.
-AGY uses family/account quota and account authentication domains.
+AGY uses family/account quota and account authentication domains. These scopes
+only deduplicate attempts within a turn. A new turn starts at its own first
+candidate; legacy availability files are neither read nor updated.
 
 ## Inspect and reproduce
 
@@ -120,12 +123,13 @@ backups are skipped with that callback and are never attributed as executed.
 ```sh
 azimuthctl inspect target slack:YOUR_CHANNEL --config config.json
 azimuthctl inspect target qq:YOUR_GROUP --config config.json --json
-python -m pytest tests/cortex/test_router_policy.py tests/cortex/contracts/test_live_policy_e2e.py --junitxml=router-policy.xml
+python -m pytest tests/core/test_router_policy.py tests/contracts/test_live_policy_e2e.py --junitxml=router-policy.xml
 ```
 
 Text and JSON expose the policy source, full model/account chain, quota and auth
-domains, cooldown state, reason code, reason text and remaining seconds. Inspection
-reads existing state without acquiring recovery probes. A matched rule is named
+domains. Inspect does not query live provider health. Doctor checks whether
+enabled routes with an isolated AGY or Codex home have their OAuth token file or
+auth.json. The check only tests file existence and does not contact the provider. A matched rule is named
 by its zero-based `fallback_rules[index]` source. The verification command runs
 isolated routing and LivePolicy regressions and emits console and JUnit results.
 
@@ -144,6 +148,14 @@ A route entry may define `model_roles` to override specific roles. For example:
 azimuthctl models set-role worker codex/worker-model --target slack:ROOM --config config.json
 azimuthctl send --mode c2c --role worker --text "Implement the agreed change"
 ```
+
+For C2C new threads, add `--sandbox read-only` or `--sandbox workspace-write`
+(HTTP field `sandbox`) to narrow that thread. Omit it to use the channel
+configuration. Core rejects a value looser than the target or the source's
+sandbox boundary. An explicit narrowing disables approval-based escalation
+for that thread. AGY read-only uses its native sandbox plus read-only workspace
+mounts (Linux bubblewrap).
+
 
 `role_rules` is an ordered list on the target route or the top-level document.
 A rule such as

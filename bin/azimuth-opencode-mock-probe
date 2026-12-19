@@ -30,16 +30,16 @@ def verify_installed(root, output, env, version):
             code = subprocess.call(command, cwd=scratch, env=env)
             if code:
                 return code
-        for name in ('test_opencode_harness.py', 'opencode_fixture.py', 'test_task_mcp.py'):
-            shutil.copyfile(root / 'tests/cortex' / name, scratch / name)
+        for name in ('tests/harnesses/test_opencode_harness.py', 'opencode_fixture.py', 'tests/core/test_task_mcp.py'):
+            shutil.copyfile(root / name, scratch / Path(name).name)
         (scratch / 'pytest.ini').write_text('[pytest]\nasyncio_mode = auto\n')
         python = str(testing / 'bin/python')
         code = subprocess.call([python, '-I', '-c',
-            'from pathlib import Path; import cortex,azimuthd.core.task_mcp; '
-            'from cortex import __version__; from azimuthd.core.harness_registry import get; '
+            'from pathlib import Path; import cortex,azimuthd.core.edge.http.task_mcp; '
+            'from cortex import __version__; from azimuthd.core.edge.ports.harness_registry import get; '
             'assert __version__ == "' + version + '"; '
             'assert Path(azimuthd.core.__file__).is_relative_to(Path(__import__("sys").prefix)); '
-            'assert get("opencode"); print(azimuthd.core.__file__); print(azimuthd.core.task_mcp.__file__)'], cwd=scratch, env=env)
+            'assert get("opencode"); print(azimuthd.core.__file__); print(azimuthd.core.edge.http.task_mcp.__file__)'], cwd=scratch, env=env)
         if code:
             return code
         code = subprocess.call([python, '-m', 'pytest', '-ra', '--tb=short',
@@ -56,28 +56,28 @@ def verify(output, suite):
     env = {**os.environ, 'OPENCODE_TEST_EVIDENCE': str(output / 'native-evidence')}
     version = tomllib.loads((root / 'pyproject.toml').read_text())['project']['version']
     groups = {
-        'native': ['test_opencode_preflight.py', 'test_opencode_harness.py', 'test_opencode_ux.py'],
-        'ux': ['test_opencode_preflight.py', 'test_opencode_harness.py', 'test_opencode_ux.py', 'test_opencode_activity.py',
-            'test_harness_conformance.py', 'test_tool_semantics.py',
-            'test_slack_shell_activity.py', 'test_r003_activity.py', 'test_r003_activity_delivery.py',
-            'test_prompts.py', 'test_shared_owner_guidance.py', 'test_tool_and_experience_reuse.py',
-            'test_qq_commentary_final.py', 'test_migration.py'],
-        'regression': ['test_opencode_models.py', 'test_harness_conformance.py',
-            'test_model_aliases.py', 'test_session_model_cli.py', 'test_slack_host_model_controls.py',
-            'test_self_help.py', 'test_custom_provider.py', 'test_provider_route_domains.py',
-            'test_release_audit.py', 'test_public_snapshot.py', 'test_bundled_cli_and_presets.py',
-            'test_stage3a_boundaries.py', 'test_provider_recovery.py',
-            'test_task_mcp_startup.py', 'test_thread_source_bindings.py',
-            'test_dynamic_source_model_binding.py', 'test_native_qq_admission.py',
-            'test_qq_context_mode.py',
-            'test_qq_external_display_and_workgroup.py', 'test_qq_dsh_routing.py'],
+        'native': ['tests/harnesses/test_opencode_preflight.py', 'tests/harnesses/test_opencode_harness.py', 'tests/harnesses/test_opencode_ux.py'],
+        'ux': ['tests/harnesses/test_opencode_preflight.py', 'tests/harnesses/test_opencode_harness.py', 'tests/harnesses/test_opencode_ux.py', 'tests/harnesses/test_opencode_activity.py',
+            'tests/harnesses/test_harness_conformance.py', 'tests/core/test_tool_semantics.py',
+            'tests/surfaces/slack/test_slack_shell_activity.py', 'tests/core/test_r003_activity.py', 'tests/core/test_r003_activity_delivery.py',
+            'tests/core/test_prompts.py', 'tests/core/test_shared_owner_guidance.py', 'tests/core/test_tool_and_experience_reuse.py',
+            'tests/surfaces/qq/test_qq_commentary_final.py', 'tests/core/test_migration.py'],
+        'regression': ['tests/harnesses/test_opencode_models.py', 'tests/harnesses/test_harness_conformance.py',
+            'tests/core/test_model_aliases.py', 'tests/core/test_session_model_cli.py', 'tests/surfaces/slack/test_slack_host_model_controls.py',
+            'tests/core/test_self_help.py', 'tests/core/test_custom_provider.py', 'tests/core/test_provider_route_domains.py',
+            'tests/integration/test_release_audit.py', 'tests/integration/test_public_snapshot.py', 'tests/core/test_bundled_cli_and_presets.py',
+            'tests/integration/test_stage3a_boundaries.py', 'tests/core/test_provider_recovery.py',
+            'tests/core/test_task_mcp_startup.py', 'tests/core/test_thread_source_bindings.py',
+            'tests/core/test_dynamic_source_model_binding.py', 'tests/surfaces/qq/test_native_qq_admission.py',
+            'tests/surfaces/qq/test_qq_context_mode.py',
+            'tests/surfaces/qq/test_qq_external_display_and_workgroup.py', 'tests/surfaces/qq/test_qq_dsh_routing.py'],
     }
     stages = []
     for name, files in groups.items():
         if suite == name or (suite == 'all' and name != 'native'):
             stages.append((name, [sys.executable, '-m', 'pytest', '-ra', '--tb=short',
                 '--junitxml=' + str(output / (name + '.xml')),
-                *('tests/cortex/' + file for file in files)]))
+                *files]))
     if suite in ('all', 'release'):
         stages.extend([
             ('build', [sys.executable, '-m', 'build', '--no-isolation', '--outdir', str(output / 'dist')]),

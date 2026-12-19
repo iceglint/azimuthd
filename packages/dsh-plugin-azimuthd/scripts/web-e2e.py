@@ -206,10 +206,10 @@ async def attachment_modes(action, core_action):
             break
         await asyncio.sleep(0.1)
     assert not (await action(action='taskAuthority', sessionId=sid))['available']
-    attached = await action(action='tool', sessionId=sid, name='cortex_attach', args={})
+    attached = await action(action='tool', sessionId=sid, name='azimuth_attach', args={})
     assert attached['attached']
     assert (await action(action='taskAuthority', sessionId=sid))['available']
-    detached = await action(action='tool', sessionId=sid, name='cortex_detach', args={})
+    detached = await action(action='tool', sessionId=sid, name='azimuth_detach', args={})
     assert detached['pending'] == 'native_turn_end'
     await action(action='configure', release=True)
     await action(action='wait', sessionId=sid)
@@ -224,10 +224,10 @@ async def restricted_session(action, core_action, field):
     created = await action(action='create')
     sid = created['sessionId']
     attached = await action(action='attached', sessionId=sid)
-    await action(action='tool', sessionId=sid, name='cortex_detach', args={})
+    await action(action='tool', sessionId=sid, name='azimuth_detach', args={})
     await core_action(action='restrict', session_id=attached['session_id'], field=field)
     try:
-        await action(action='tool', sessionId=sid, name='cortex_attach', args={})
+        await action(action='tool', sessionId=sid, name='azimuth_attach', args={})
     except RuntimeError as error:
         assert 'surface_restricted' in str(error)
     else:
@@ -247,20 +247,18 @@ async def run(args):
     scripts = Path(__file__).resolve().parent
     source = scripts.parents[2]
     core_pythonpath = os.pathsep.join((str(source / 'src'), *map(lambda path: str(path.resolve()), args.pythonpath)))
-    from cortex.web_service import PATCH
+    from azimuthd.harnesses.common.web_service import PATCH
     daemon_patch = root / 'dsh-web-daemon.patch.yml'
     daemon_patch.write_text(PATCH)
     patch = root / 'probe.patch.yml'
     patch.write_text('- insert:\n    - id: azimuthd-probe\n      name: ' + json.dumps(str(scripts / 'probe-host.mjs')) + '\n')
     ready = root / 'ready.json'
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('CORTEX_', 'DSH_', 'DEEPSEEK_', 'AGY_'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('AZIMUTH_', 'CORTEX_', 'DSH_', 'DEEPSEEK_', 'AGY_'))}
     env.update(DSH_HOME=str(home), DSH_RUNTIME_ROOT=str(runtime), DSH_TELEMETRY_MODE='DISABLED', DSH_PERMISSION_MODE='danger-full-access', PROBE_WORKSPACE=str(root), PROBE_READY_FILE=str(ready))
     if args.manual:
         env['PROBE_PLUGIN_CONFIG'] = json.dumps({'attachMode': 'manual'})
-    if args.tier:
-        env['PROBE_PLUGIN_CONFIG'] = json.dumps({'accessTier': args.tier})
-    if args.bridge_environment:
-        env['CORTEX_PLUGIN_WORKSPACE'] = str(root)
+    if args.tier or args.bridge_environment:
+        env['AZIMUTH_HOST_OPS'] = '0'
     env['PATH'] = str(runtime / 'node' / 'bin') + ':' + str(runtime / 'bin') + ':' + env['PATH']
     core = None
     core_log = None
@@ -307,7 +305,7 @@ async def run(args):
                 assert set(runtime_state) == {'pid', 'process_start_time', 'instance_id', 'profile', 'advertised_url', 'authenticated_url'}
                 assert runtime_state['pid'] == child.pid and runtime_state['authenticated_url'] == urls['authenticated_url']
                 assert runtime_state['process_start_time'] == Path(f'/proc/{child.pid}/stat').read_text().rsplit(')', 1)[1].split()[19]
-                cli = subprocess.run([sys.executable, '-m', 'cortex.cli', 'web-url', '--profile', 'web', '--json'],
+                cli = subprocess.run([sys.executable, '-m', 'azimuthd.core.host.lifecycle.cli', 'web-url', '--profile', 'web', '--json'],
                                      env={**env, 'PYTHONPATH': core_pythonpath}, capture_output=True, text=True)
                 assert cli.returncode == 0, cli.stderr
                 assert json.loads(cli.stdout)['authenticated_url'] == runtime_state['authenticated_url']

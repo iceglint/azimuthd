@@ -3,7 +3,7 @@
 [简体中文](claude-code-harness.zh.md)
 
 On Linux, install Claude Code and make `claude` available on PATH (or
-set `CORTEX_CLAUDE_EXECUTABLE` or `harnesses.claude.executable`). Then run:
+set `AZIMUTH_CLAUDE_EXECUTABLE` or `harnesses.claude.executable`). Then run:
 
 ```sh
 azimuthctl init --harness claude --platform cli --data-dir ./azimuth-claude

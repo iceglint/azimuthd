@@ -21,13 +21,13 @@ azimuthctl up --config ./cortex-data/config.json
 不需要 Git 检出或手写 JSON。也可通过 `--slack-credential-file` 选用已有凭据文件。
 示例 JSON 仅供手工迁移参考；它们的相对路径以进程工作目录为基准。
 
-`workspace-template` 复制到工作区。使用其他配置位置时，设置 `CORTEX_CONFIG`。示例只启用选定的频道，不会启用全部已加入频道；确保仅服务用户能读取运行配置和凭据文件。
+`workspace-template` 复制到工作区。使用其他配置位置时，设置 `AZIMUTH_CONFIG`。示例只启用选定的频道，不会启用全部已加入频道；确保仅服务用户能读取运行配置和凭据文件。
 
 `workspace-template` 提供状态命令和无界面登录说明。使用已认证的执行后端前，先在选定频道用 `!help` 验证。
 
 ## 路径与可选集成
 
-- Core 配置用参数或 `CORTEX_CONFIG` 指定；状态目录用 `CORTEX_DATA_DIR` 指定。不指定时优先使用已存在的 `/srv/cortex`，否则使用 XDG 状态目录。用户级配置位于 XDG 配置目录。
+- Core 配置用参数或 `AZIMUTH_CONFIG` 指定；状态目录用 `AZIMUTH_DATA_DIR` 指定。不指定时优先使用已存在的 `/srv/cortex`，否则使用 XDG 状态目录。用户级配置位于 XDG 配置目录。
 - 执行后端按显式配置、`CORTEX_CODEX_EXECUTABLE` / `CORTEX_AGY_EXECUTABLE` / `CORTEX_DSH_EXECUTABLE`、PATH 的顺序查找。自定义 OpenAI 兼容端点见[接入指南](../../docs/custom-providers.zh.md)。
 - 私域基础设施指导可用 `CORTEX_INFRASTRUCTURE_CONTEXT` 指向 Markdown 文件；为私域会话配置 `infrastructure_guide` 时，可指向部署的工具索引。`CORTEX_SHARED_TOOLS_DIR` 可指定外部工具集。
 - 可选路由目标不预填。`CORTEX_FEED_CHANNEL` 用于偏好通知，`CORTEX_INCIDENT_REPAIR_CHANNELS` 用于故障优先路由，`CORTEX_NON_COORDINATOR_CHANNELS` 用于上游会话解析；后两项接受逗号分隔的频道 ID。
@@ -63,7 +63,7 @@ wheel 自带渲染源码，不捆绑 Node 依赖、Chromium 或 Emoji 字体。
 ```sh
 pip install 'azimuthd[rendering]'
 azimuthctl init --data-dir ./demo
-export CORTEX_DATA_DIR="$PWD/demo"
+export AZIMUTH_DATA_DIR="$PWD/demo"
 azimuthctl render setup
 azimuthctl render status --json
 azimuthctl serve
@@ -76,7 +76,7 @@ md-render render report.md --layout landscape -o ./images
 也可用 `RENDER_SERVICE_SANS_FONT`、`RENDER_SERVICE_CJK_FONT`、
 `RENDER_SERVICE_MONO_FONT` 指定本机字体族。安装器下载并校验
 [Noto Emoji COLRv1](https://github.com/googlefonts/noto-emoji/tree/v2.051/fonts)，
-按 [OFL 1.1](../../src/azimuthd/core/rendering/service_assets/Noto-Emoji-OFL.txt) 授权；
+按 [OFL 1.1](../../src/azimuthd/core/capabilities/media/rendering/service_assets/Noto-Emoji-OFL.txt) 授权；
 实际渲染不访问 Mermaid CDN。
 
 离线时用 `render setup --chromium PATH --emoji-font PATH` 复用现有文件，并

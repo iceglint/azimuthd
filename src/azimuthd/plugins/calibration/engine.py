@@ -2,9 +2,8 @@
 from dataclasses import asdict, dataclass, field, replace
 import json
 
-from .overlay import compile_entry, compile_profile, summarize
-from .schema import (CALIBRATOR, MAX_ROUNDS, answer_signal, decode, deferred_axes,
-                     examine, render_question)
+from azimuthd.plugins.calibration.overlay import compile_entry, compile_profile, summarize
+from azimuthd.plugins.calibration.schema import CALIBRATOR, MAX_ROUNDS, answer_signal, decode, deferred_axes, examine, render_question
 
 CONFIRM = {"确认", "保存", "confirm", "save"}
 CANCEL = {"取消", "放弃", "cancel"}

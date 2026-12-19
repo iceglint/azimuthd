@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-azimuthd",
-  "version": "0.8.0",
+  "version": "0.9.5",
   "description": "Connect a DeepSeek Harness profile to the Azimuthd agent control plane",
   "keywords": [
     "dsh-plugin",

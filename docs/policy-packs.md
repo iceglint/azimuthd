@@ -41,10 +41,17 @@ precise selection. The independent legacy engineering playbook is not one of
 those four aliases. Use `policy_pack_locale` with `en` or `zh`.
 
 In an operator-controlled session binding, `prompt_capabilities` declares
-verified facilities such as `dev`, `multi-agent`, `cloud-gpu`, and `host`.
+verified facilities such as `dev`, `cloud-gpu`, and `host`. Route definitions
+merge these flags by key (common defaults, platform defaults, then route),
+so a specific `false` overrides an inherited `true`.
 Do not infer them from model names, directory names, or message text. Shared
 group availability comes from the live group routes; `shared_management` marks a
 private management binding and still needs verified owner authority.
+
+On platforms with native threads, `multi-agent` comes from a mission,
+recorded C2C ancestry, or a lead/worker role. For private sessions, a route
+may set `default_session_role` to `lead` or `solo`, below the persisted role
+and C2C worker ancestry in precedence. These are prompt facts, not grants.
 
 ## Reading a projected preference
 
@@ -63,7 +70,19 @@ works only if unambiguous. Both commands read the current task lease, fail with
 an empty stdout and diagnostics on stderr, and by default print just the
 original text. A native client can call `preference_read` with the same two
 arguments. The task endpoint is `POST /v1/preferences/read` (legacy
-`/cortex/v1/preferences/read`) with `{"key":"global/example-rule","revision":7}`.
+`/v1/preferences/read`) with `{"key":"global/example-rule","revision":7}`.
 The response includes `key`, `revision`, `text`, and `complete`. Refresh the
 projection on a version conflict; private data is never returned to a shared
 or unverified caller. Only migrate to index where the read path is available.
+
+An isolated review can receive explicit `hot` rules for its own channel
+with role `review` or `any`, subject to their feature gates. It cannot read
+preferences via the task endpoint or inherit the author's preference layers.
+
+For operator-side migrations, use
+`ProfileLedger.apply_projections(updates, provenance, expected_revision=revision)`
+with keys from `rule_key(scope, target, id)`. Each value replaces that rule's
+projection fields only; `{}` clears those fields. The update uses the same
+backups, journal and audit log as ordinary ledger edits. The previous
+revision is restorable; use inverse projections with a fresh revision when
+you need to preserve unrelated intervening edits.

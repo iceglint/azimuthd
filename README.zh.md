@@ -2,9 +2,15 @@
 
 [![CI](https://github.com/iceglint/azimuthd/actions/workflows/ci.yml/badge.svg)](https://github.com/iceglint/azimuthd/actions/workflows/ci.yml) · [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](pyproject.toml) · [![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green)](LICENSE)
 
-[English](README.md) · [快速开始](docs/quickstart.zh.md) · [架构](docs/architecture.zh.md) · [中文文档目录](docs/README.zh.md) · [Agent 指南（英文）](llms.txt)
+[安装与模型接入](INSTALL.md) · [English](README.md) · [快速开始](docs/quickstart.zh.md) · [架构](docs/architecture.zh.md) · [中文文档目录](docs/README.zh.md) · [Agent 指南（英文）](llms.txt)
 
-[v0.7.5 更新内容](CHANGELOG.md)
+## 让你的 AI Agent 安装
+
+> 请读 [Azimuthd 安装指南](INSTALL.md)，在新目录安装，只迁移我选中的历史和偏好。
+
+想自己操作，可走[手工 CLI 安装](INSTALL.md#install-manually-with-the-cli)。
+
+[v0.9.5 更新内容](CHANGELOG.md) · [升级至 v0.9.5](docs/v090-compatibility.md)
 
 **在 QQ 群或 Slack 里，给你现有的编码 Agent 派活。**
 Azimuthd 用 SQLite 保管已接收的任务，把回复带着逐段回执发回原对话。
@@ -13,16 +19,6 @@ Azimuthd 用 SQLite 保管已接收的任务，把回复带着逐段回执发回
 [直跑 CLI、cc-connect、OpenClaw 与 Azimuthd 怎么选](docs/comparison.zh.md) · [离线快速开始](#30-秒入门)
 
 ![QQ、Slack 和本地 CLI 进入 SQLite 收件箱；Azimuthd 按会话路由给现有 Agent，回复进入发件箱并逐段记录回执。](docs/assets/architecture-overview.svg)
-
-## 让 coding agent 安装并验收
-
-```text
-先读 https://raw.githubusercontent.com/iceglint/azimuthd/main/llms.txt。
-在新建虚拟环境里从 PyPI 安装 Azimuthd。
-用全新的 ./demo 目录，按 llms.txt 跑离线 init、doctor 和 chat，展示回复和
-已确认的交付回执；如失败，请指出具体命令。未经我明确指定目标，不修改已有配置、
-不安装 DSH profile 插件、不连接真实 Slack / QQ 账号。
-```
 
 ## 看一次进程重启，队列里的任务还在不在
 
@@ -48,7 +44,7 @@ QQ 和 Slack 提供 `!help`、`!calibrate`，可用内置 Markdown／公式渲�
 已崩溃的在途命令也不会从中断位置继续。
 
 想看实现？[架构与源码地图](docs/architecture.zh.md) ·
-[输入保管与进程边界](docs/cortex/architecture-contract.md) · [Agent 阅读入口](llms.txt)
+[输入保管与进程边界](docs/architecture-contract.md) · [Agent 阅读入口](llms.txt)
 
 ## 30 秒入门
 

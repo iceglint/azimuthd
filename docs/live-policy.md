@@ -88,7 +88,7 @@ original version publishes a new version and restores those presentation values
 at the next boundary.
 
 Run the isolated regression with
-`python -m pytest tests/cortex/contracts/test_live_policy_e2e.py`.
+`python -m pytest tests/contracts/test_live_policy_e2e.py`.
 It drives the normal CLI parser, a retained
 Slack presentation consumer and a local wire recorder through explain, patch,
 rendered payload, applied receipt and rollback. It uses temporary configuration

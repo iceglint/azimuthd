@@ -7,8 +7,8 @@ from pathlib import Path
 import re
 import sqlite3
 
-from azimuthd.core.config_guard import config_lock
-from azimuthd.core.profile_storage import write_json
+from azimuthd.tools.process.config_guard import config_lock
+from azimuthd.core.cognition.state.profile_storage import write_json
 
 VERSION = '2026-10-08-profile-preferences-v1'
 REPRESENTATION_VERSION = '2026-10-29-compact-json-v1'
@@ -28,8 +28,12 @@ def _string(value, label):
     return value
 
 
+def is_channel_id(value):
+    return isinstance(value, str) and re.fullmatch(r'(?:[1-9][0-9]*|[CGD][A-Z0-9]+|local)', value) is not None
+
+
 def _channel(value):
-    if not isinstance(value, str) or not re.fullmatch(r'(?:[1-9][0-9]*|[CGD][A-Z0-9]+|local)', value):
+    if not is_channel_id(value):
         raise ValueError('invalid channel ID')
 
 
@@ -41,7 +45,7 @@ def projection_fields(block):
 
 
 def validate_projection(block):
-    from azimuthd.core.instructions.policy_packs import GATES
+    from azimuthd.core.cognition.projection.instructions.policy_packs import GATES
 
     def invalid(reason):
         raise ValueError(f"preference {block['id']}: {reason}")
@@ -177,13 +181,12 @@ def validate(data, *, channel_validator=_channel):
 
 def load(path, cfg=None):
     if cfg and cfg.get("registry_url"):
-        from .remote_registry import request
+        from azimuthd.plugins.preferences.remote_registry import request
         return request(cfg, "GET")
     path = Path(path)
-    # One open observes one inode even while a writer atomically replaces it.
-    with path.open('rb') as stream:
-        raw = stream.read()
-    data = validate(json.loads(raw))
+    from azimuthd.plugins.preferences.cognitive_backend import read as cognitive_read
+    snapshot = cognitive_read(path)
+    data = validate(snapshot[0] if snapshot is not None else json.loads(path.read_bytes()))
     if cfg is not None and (data['team_id'], data['owner_user_id']) != (
             cfg.get('team_id'), cfg.get('owner_user_id')):
         raise ValueError('preferences owner/team mismatch')
@@ -197,11 +200,16 @@ def _digest(value):
 INTRINSIC_TAGS = frozenset(('slack','qq','qq-private','qq-public','companion'))
 
 
+def audience_for_config(cfg):
+    from azimuthd.core.policy.routes.route_view import configured_field_access
+    return configured_field_access(cfg)
+
+
 def intrinsic_tags(channel, cfg=None):
     cfg = cfg or {}
     platform = cfg.get('outlet_platform') or ('qq' if str(channel).isdigit() else 'slack')
     tags = [platform]
-    if platform == 'qq':tags.append('qq-public' if cfg.get('public') else 'qq-private')
+    if platform == 'qq':tags.append('qq-public' if audience_for_config(cfg) == 'public' else 'qq-private')
     if cfg.get('companion') or cfg.get('caller_service'):tags.append('companion')
     return tags
 
@@ -232,7 +240,7 @@ def projection_key(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def model_view(pack, *, role=None, gates=(), index=False):
+def model_view(pack, *, role=None, gates=(), index=False, separate_authority=False):
     visible = list(visible_blocks(pack, role=role, gates=gates, index=index))
     selected, pointers, readable = [], [], {}
     legacy = not any(projection_fields(b) for layer in pack['layers'] for b in layer['blocks'])
@@ -246,6 +254,10 @@ def model_view(pack, *, role=None, gates=(), index=False):
             tier = block.get('tier', 'hot')
             if index and block['id'] != 'policy-pack-selection':
                 readable[projection_key(key)] = tier
+            if separate_authority and block['id'].startswith('sec-auth-'):
+                # Management and an authorized pref-read keep the original
+                # object; only model delivery moves to the protected block.
+                continue
             if tier == 'index':
                 entries.append({'id': block['id'], 'trigger': block['trigger']})
             elif block['id'] != 'policy-pack-selection':
@@ -268,6 +280,12 @@ def model_view(pack, *, role=None, gates=(), index=False):
     result = {k: v for k, v in pack.items() if k not in ('layers', 'text', 'text_sha256', 'snapshot_sha256')}
     result.update(layers=selected, index=pointers, text=text)
     return result, readable
+
+
+def authority_rules(pack, *, role=None, gates=(), scopes=None, prefixes=('sec-auth-',)):
+    return [(scope_key(layer, block['id']), block['text'].strip())
+            for layer, block in visible_blocks(pack, role=role, gates=gates, index=True)
+            if (scopes is None or layer['scope'] in scopes) and block['id'].startswith(prefixes)]
 
 
 def _render_markdown_layers(pack, selected, *, include_sources=False):
@@ -366,7 +384,7 @@ def _render_snapshot(pack, selected, *, include_sources=False, legacy=True):
             'Within tags, a greater priority overrides a smaller priority on the same behavior.\n'
             + body + '\nEnd Profile preferences.\n\n')
     if pack.get('actor'):
-        from ..calibration.overlay import USER_CONTRACT
+        from azimuthd.plugins.calibration.overlay import USER_CONTRACT
         text = USER_CONTRACT + '\n' + text
     return text
 
@@ -380,20 +398,6 @@ def resolve_preferences(profile_name, *, path=DEFAULT_PATH, cfg=None):
     if len(matches) != 1:
         raise ValueError('unknown or ambiguous profile')
     return _compose(data, *matches[0])
-
-
-def for_task(cfg, task):
-    path = cfg.get('profile_preferences_file')
-    if not path:
-        return None
-    data = load(path, cfg)
-    allowed_owners = {str(data['owner_user_id'])}
-    if cfg.get('qq_owner_user_id'):
-        allowed_owners.add(str(cfg['qq_owner_user_id']))
-    if str(task['sender']) not in allowed_owners:
-        raise ValueError('preferences task owner mismatch')
-    channel = task['channel']
-    return for_channel(cfg,channel,data=data)
 
 
 def for_channel(cfg,channel,*,data=None,include_digests=True,include_sources=False,restricted=False,channel_only=False,actor=None):
@@ -418,7 +422,7 @@ def for_channel(cfg,channel,*,data=None,include_digests=True,include_sources=Fal
 
 
 def resolve_announce_tool_reuse(cfg, profile=None, user=None):
-    if cfg.get('public') or cfg.get('semi_public'):
+    if audience_for_config(cfg) != 'private':
         return False
     if cfg.get('isolated_context') or (profile or {}).get('isolated_context'):
         user = None
@@ -426,7 +430,7 @@ def resolve_announce_tool_reuse(cfg, profile=None, user=None):
         value = layer.get('announce_tool_reuse')
         if type(value) is bool:
             return value
-    from ..calibration.overlay import announce_default
+    from azimuthd.plugins.calibration.overlay import announce_default
     return announce_default((user or {}).get('audience_overlay') or {})
 
 
@@ -442,21 +446,6 @@ def receipt(ledger, task, pack, state, **extra):
                               'blocks': [{'id': block['id'], 'sources': block['sources']}
                                          for block in layer['blocks']]}
                              for layer in pack['layers']], **extra})
-
-
-def prepare(cfg, ledger, task, *, clarification="", consumer_channel=None):
-    try:
-        pack = for_task(cfg, task) if consumer_channel is None else for_channel(cfg,consumer_channel)
-    except Exception as exc:
-        ledger.audit('preferences.unavailable', {'event_id': task['event_id'],
-                     'channel': task['channel'], 'error': type(exc).__name__, 'detail': str(exc)[:200]})
-        raise
-    if pack is not None and clarification:
-        pack['clarification'] = clarification.strip()
-        pack['text']+=clarification
-        pack['text_sha256']=hashlib.sha256(pack['text'].encode()).hexdigest()
-    receipt(ledger, task, pack, 'prepared')
-    return pack
 
 
 def prompt_with_preferences(prompt, pack):
@@ -477,18 +466,19 @@ def extract_clarification(raw) -> str:
     return ''
 
 
-def update(path, mutate, *, cfg=None, expected_revision=None, writer=None, locker=None, loader=None, notify=None):
+def update(path, mutate, *, cfg=None, expected_revision=None, writer=None, locker=None, loader=None, notify=None, audit=None):
     if cfg and cfg.get("registry_url"):
-        from .remote_registry import update as remote_update
+        from azimuthd.plugins.preferences.remote_registry import update as remote_update
         return remote_update(cfg, mutate, expected_revision)
-    from azimuthd.core.plugin_registry import call
+    from azimuthd.core.capabilities.plugins.plugin_registry import call
     notifier = call(cfg, "preference_notifications")
+    from azimuthd.plugins.preferences import cognitive_backend
     changed = False
     should_notify = notifier is not None and notifier.enabled(path, notify)
     # A platform backend supplies its original guarded transaction boundary.
     # Read, CAS, mutation, atomic write and readback all share that one lock.
     with (locker or config_lock)(path):
-        from .cold_ledger import ProfileLedger
+        from azimuthd.plugins.preferences.cold_ledger import ProfileLedger
         ProfileLedger(Path(path)).recover_locked()
         read = loader or load
         data = read(path, cfg)
@@ -507,19 +497,40 @@ def update(path, mutate, *, cfg=None, expected_revision=None, writer=None, locke
                 _compose(data, channel, record)
             can_rollback = False
             if should_notify:
-                from .cold_ledger import save_dreaming_backup
+                from azimuthd.plugins.preferences.cold_ledger import save_dreaming_backup
                 try:
                     save_dreaming_backup(path, label='pre-change', hot=prior)
                     can_rollback = True
                 except Exception as exc:
                     notifier.LOG.warning('Preference rollback backup unavailable: %s', type(exc).__name__)
-            (writer or write_json)(path, data)
+            if cognitive_backend.selected(path):
+                from azimuthd.plugins.preferences.cold_ledger import config_lock as cold_lock, cold_path_for, profile_summaries
+                def apply(hot, cold, rows):
+                    if hot != prior:
+                        raise ValueError('preferences revision changed')
+                    hot.clear()
+                    hot.update(data)
+                    summaries = profile_summaries(prior, data)
+                    if audit is not None or summaries:
+                        rows.append({**(audit or {'action': 'profiles.update', 'source': 'backend'}),
+                                     'revision': data['revision'], 'profile_summaries': summaries})
+                with cold_lock(cold_path_for(path)):
+                    cognitive_backend.update(path, apply, mode='explicit')
+            else:
+                (writer or write_json)(path, data)
             changed = True
         result = read(path, cfg)
+        if changed and not cognitive_backend.selected(path):
+            from azimuthd.plugins.preferences.cold_ledger import append_audit, profile_summaries
+            summaries = profile_summaries(prior, result)
+            if audit is not None or summaries:
+                audit = {**(audit or {'action': 'profiles.update', 'source': 'backend'}),
+                         'revision': result['revision'], 'profile_summaries': summaries}
+                append_audit(path, audit)
         if changed and should_notify:
             try:
                 # Queue under the preference write lock to preserve revision order.
-                notifier.enqueue_change(prior, result, rollback=can_rollback)
+                notifier.enqueue_change(prior, result, rollback=can_rollback, audit=audit)
             except Exception as exc:
                 notifier.LOG.warning('Could not record preference notification: %s', type(exc).__name__)
     if changed and should_notify:

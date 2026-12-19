@@ -2,9 +2,15 @@
 
 [![CI](https://github.com/iceglint/azimuthd/actions/workflows/ci.yml/badge.svg)](https://github.com/iceglint/azimuthd/actions/workflows/ci.yml) · [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](pyproject.toml) · [![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green)](LICENSE)
 
-[简体中文](README.zh.md) · [Quickstart](docs/quickstart.md) · [Architecture](docs/architecture.md) · [Documentation](docs/README.md) · [Agent guide](llms.txt)
+[Install and connect a model](INSTALL.md) · [简体中文](README.zh.md) · [Quickstart](docs/quickstart.md) · [Architecture](docs/architecture.md) · [Documentation](docs/README.md) · [Agent guide](llms.txt)
 
-[What’s new in v0.7.5](CHANGELOG.md)
+## Install with your AI agent
+
+> Read the [Azimuthd installation guide](INSTALL.md), install in a fresh local directory, and help me carry over only the history and preferences I choose.
+
+The guide also includes the [manual CLI path](INSTALL.md#install-manually-with-the-cli).
+
+[What’s new in v0.9.5](CHANGELOG.md) · [Upgrading to v0.9.5](docs/v090-compatibility.md)
 
 **Send work from QQ groups or Slack to the coding agents you already run.**
 Azimuthd keeps accepted work in a SQLite queue and returns replies to the
@@ -14,17 +20,6 @@ does not replace your coding harness.
 [One-terminal CLI vs. cc-connect vs. OpenClaw vs. Azimuthd](docs/comparison.md) · [Offline quickstart](#30-second-quickstart)
 
 ![QQ, Slack and CLI feed the Azimuthd SQLite Inbox; routed agents reply through the Outbox, which records a receipt for each part.](docs/assets/architecture-overview.svg)
-
-## Ask your coding agent to install and verify
-
-```text
-Read https://raw.githubusercontent.com/iceglint/azimuthd/main/llms.txt.
-Install Azimuthd from PyPI in a fresh virtualenv.
-Use a new ./demo directory and run the offline init, doctor, and chat smoke
-test from llms.txt. Show the reply and confirmed receipt, or report the command
-that failed. Do not change existing configs, install the DSH profile plugin,
-or connect any real Slack/QQ account unless I choose that target explicitly.
-```
 
 ## Watch the queue survive a process restart
 
@@ -53,7 +48,7 @@ restarts. This does not recover QQ messages that arrived while OneBot was
 disconnected or resume a crashed shell command from its last instruction.
 
 For developers: [architecture and source map](docs/architecture.md) ·
-[input custody and service boundaries](docs/cortex/architecture-contract.md) · [agent guide](llms.txt)
+[input custody and service boundaries](docs/architecture-contract.md) · [agent guide](llms.txt)
 
 ## Choose a setup
 

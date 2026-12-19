@@ -15,6 +15,30 @@ ASR. Use `disabled` to turn off turn-time transcription.
 | `codex` | Install `azimuthd[voice-realtime]`; install and sign in to Codex |
 | `agy` | Install and sign in to AGY |
 
+## Searchable recordings
+
+Native audio remains the input for capable models, including follow-ups. By
+default (`voice.archive: "on_demand"`) there is no automatic transcription.
+To also transcribe retained user recordings in the background, including
+older ones, set `{"voice":{"provider":"auto","archive":"eager"}}` or run:
+
+```sh
+azimuthctl voice setup --config ./demo/config.json --archive eager --write-config
+azimuthctl voice check --config ./demo/config.json
+```
+
+Apply the host configuration on the next service start. To stop new work,
+set `--archive on_demand` the same way. Existing results remain searchable.
+Core reuses available transcripts, then uses only an eligible AGY consumer
+login with AI credit overage disabled. This uses plan quota. Only auto/agy
+are eligible; an explicit other provider or an isolated source is not
+rerouted. The normal foreground provider chain is unchanged. Missing
+sources, unavailable routes and quota failures retry with backoff. After a
+transcription timeout, the next background attempt allows twice the normal
+recording-based wait unless a timeout was explicitly configured. This does
+not compound or change foreground timeouts. Silence is distinct from failure.
+See [History](history.md) for search and revisions.
+
 ## Offline Whisper
 
 ```sh
@@ -31,7 +55,7 @@ Transcription loads the prepared files offline, uses two CPU threads by
 default, and can use system FFmpeg, installed `imageio-ffmpeg`, or PyAV.
 Use `voice.local_model_dir` for an existing model and `voice.threads` to
 choose the thread count. Without a new local model setting, the legacy
-`voice_local_model` and `CORTEX_LOCAL_VOICE_MODEL` still work; the previous
+`voice_local_model` and `AZIMUTH_LOCAL_VOICE_MODEL` still work; the previous
 `<state_dir>/slack/audio-models/small` directory is a fallback.
 
 ## Cloud ASR and QQ audio

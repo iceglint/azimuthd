@@ -12,7 +12,7 @@ azimuthctl watch timer --at 2030-01-01T12:00:00Z --new-thread \
 24h, 2d, or 1h30m. --at accepts a future ISO-8601 timestamp with optional
 offset. Timestamps without an offset are interpreted as UTC.
 
-POST /cortex/v1/wakeups uses kind: "timer". Inside spec, set message and
+POST /v1/wakeups uses kind: "timer". Inside spec, set message and
 exactly one of delay_seconds (numeric seconds or duration string)
 and due_at (Unix seconds or ISO-8601). The default destination, "existing",
 wakes the original session as before, including for bound periodic reminders.
@@ -47,9 +47,15 @@ human input arrives before firing. A fired receipt records runtime_state.deliver
 this is Outbox admission, not proof the new thread has received the prompt.
 Inspect the delivery separately if needed.
 
-A receiving session's GET /cortex/v1/wakeups includes its host-bound
+A receiving session's GET /v1/wakeups includes its host-bound
 origin_wakeup receipt. The same session can read the brief through
-GET /cortex/v1/wakeups/origin/brief; neither operation grants access to the
+GET /v1/wakeups/origin/brief; neither operation grants access to the
 original session. To replace a still-armed timer without a race, use
 replace: true with replace_wakeup_id set to the observed ID and reuse its
 request_key. The old timer is left intact if validation fails.
+
+An ordinary timer's request_key is scoped to its creator within the session.
+Different speakers can use the same key independently. Retrying with the
+same idempotency_token only reuses the caller's own timer. An authorized
+Owner managing another creator's timer targets its wakeup_id explicitly:
+use replace_wakeup_id to replace it, or pass the ID to watch cancel.

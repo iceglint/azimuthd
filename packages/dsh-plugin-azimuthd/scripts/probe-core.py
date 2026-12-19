@@ -11,11 +11,11 @@ from dataclasses import replace
 from fastapi import Request
 import uvicorn
 from starlette.responses import JSONResponse
-from cortex.api import create_app
-from cortex.contracts import Part, Target
-from cortex.egress import Delivery, Egress
-from cortex.store import Store
-from cortex_plugins.preferences import profiles
+from azimuthd.core.host.composition.message_app import create_app
+from azimuthd.core.edge.ports.contracts import Part, Target
+from azimuthd.core.custody.outbox import Delivery, Egress
+from azimuthd.core.host.composition.ledger import Store
+from azimuthd.plugins.preferences import profiles
 
 root = Path(os.environ['PROBE_CORE_ROOT'])
 root.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ async def trace(request, call_next):
     response = await call_next(request)
     if request.url.path.endswith('/claim') and faults.get('claim_failure') == 'after':
         return JSONResponse({'detail': {'code': 'probe_claim_response_lost'}}, status_code=503)
-    if request.url.path.startswith('/cortex/v1/surfaces/'):
+    if request.url.path.startswith('/v1/surfaces/'):
         calls.append({'path': request.url.path, 'status': response.status_code, 'time': time.time()})
     return response
 
@@ -64,7 +64,7 @@ async def control(request: Request):
         store.put_session(replace(session, config={**session.config, body['field']: True}))
         return {'restricted': True}
     if action == 'validate_token':
-        from cortex.managed_actions import turn_identity
+        from azimuthd.core.authority.grants.managed_actions import turn_identity
         try:
             context = store.lease(body['token'])
         except PermissionError:

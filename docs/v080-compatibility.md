@@ -7,7 +7,7 @@ corresponding extensions. The metadata groups are `azimuthd.platforms`,
 extensions using the corresponding `cortex.*` groups; an extension that
 publishes both spellings in the same distribution is found only once.
 
-The task/control API accepts `/v1/*` and `/cortex/v1/*`. Existing service
+The task/control API accepts `/v1/*` and `/v1/*`. Existing service
 operation grants retain their stored route identifiers in 0.8; the two
 URL spellings enter the same permission checks. For supported host and
 task settings, `AZIMUTH_*` takes precedence over `CORTEX_*` even when
@@ -19,7 +19,7 @@ The bundled local commands have the prefix `azimuth-`: `azimuth-code-view`,
 `azimuth-data-peek`, `azimuth-run-compact`, `azimuth-ro-sql`,
 `azimuth-safe-rm`, `azimuth-doc-view`, `azimuth-trace-view`,
 `azimuth-trace-search`, and `azimuth-md-render`. The previous names,
-`cortexctl`, `cortex-task` and the old Python package paths still work in
+`azimuthctl`, `azimuth-task` and the old Python package paths still work in
 0.8. Enable Python `DeprecationWarning` to see transition warnings on
 stderr. JSON output remains on stdout.
 
@@ -27,7 +27,7 @@ stderr. JSON output remains on stdout.
 
 `GET /v1/sessions/related?mission_id=...` or
 `GET /v1/sessions/related?parent_session_id=...` requires a current task
-lease (`X-Cortex-Task`) and exactly one filter. It returns `{"sessions":[...]}`
+lease (`X-Azimuth-Task`) and exactly one filter. It returns `{"sessions":[...]}`
 with identifiers, the three optional text metadata fields, the direct parent,
 the active turn (or null), and linked armed wakeups. Wakeups include ID, kind,
 state and due timestamp, not their message or execution arguments. Only

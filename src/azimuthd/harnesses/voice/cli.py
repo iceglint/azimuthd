@@ -4,10 +4,10 @@ import os
 from pathlib import Path
 import shutil
 
-from azimuthd.core import paths
-from azimuthd.core.onboarding import _read, config_path, runtime_paths
+from azimuthd.core.edge.ports import paths
+from azimuthd.core.host.lifecycle.onboarding import _read, config_path, runtime_paths
 
-from .config import MODEL_SIZES, ffmpeg_executable, resolve_voice
+from azimuthd.harnesses.voice.config import MODEL_SIZES, ffmpeg_executable, resolve_voice
 
 
 def _config(args, *, optional=False):
@@ -25,7 +25,7 @@ def _available(name):
 
 
 def _deepseek_key(cfg):
-    from azimuthd.core.runtime.environment import load_env_value
+    from azimuthd.core.runtime.turns.environment import load_env_value
     return bool(os.environ.get('DEEPSEEK_API_KEY', '').strip() or
                 load_env_value(paths.resolve_deepseek_api_key_file(cfg), 'DEEPSEEK_API_KEY'))
 
@@ -52,7 +52,8 @@ def check(args):
     }
     ready = (any(v['ready'] for v in backends.values()) if voice.provider == 'auto' else
              voice.provider == 'disabled' or backends[voice.provider]['ready'])
-    return dict(ok=ready, provider=voice.provider, backends=backends,
+    return dict(ok=ready, provider=voice.provider, archive=cfg.get('voice', {}).get('archive', 'on_demand'),
+                backends=backends,
                 pyav=av, ffmpeg=ffmpeg_executable(), checks='Local prerequisites only; no remote login or ASR call.')
 
 
@@ -60,7 +61,9 @@ def setup(args):
     path, cfg = _config(args, optional=not args.write_config)
     if args.write_config and not path.is_file():
         raise ValueError('initialize the configuration before using --write-config')
-    updates = {'provider': args.provider}
+    updates = {'provider': args.provider} if args.provider else {}
+    if getattr(args, 'archive', None):
+        updates['archive'] = args.archive
     if args.provider == 'local-whisper':
         if not _available('faster_whisper'):
             raise ValueError("install 'azimuthd[voice-local]' before downloading a model")
@@ -75,8 +78,8 @@ def setup(args):
             raise RuntimeError('model download did not produce a complete local model')
         updates.update(local_model=model, local_model_dir=str(dest))
     if args.write_config:
-        from azimuthd.core.atomic_config import write_json
-        from azimuthd.core.config_guard import check_file, config_lock, require_service_user
+        from azimuthd.tools.process.atomic_config import write_json
+        from azimuthd.tools.process.config_guard import check_file, config_lock, require_service_user
         with config_lock(path):
             check_file(path, require_service_user(path.parent))
             current = _read(path)
@@ -98,7 +101,10 @@ def register(sub):
         command.add_argument('--json', action='store_true')
     inspect.set_defaults(handler=check)
     prepare.set_defaults(handler=setup)
-    prepare.add_argument('--provider', choices=('local-whisper', 'deepseek'), required=True)
+    option = prepare.add_mutually_exclusive_group(required=True)
+    option.add_argument('--provider', choices=('local-whisper', 'deepseek'))
+    option.add_argument('--archive', choices=('on_demand', 'eager'),
+                        help='Background transcription: off by default; eager includes history and uses plan quota')
     prepare.add_argument('--model', choices=MODEL_SIZES)
     prepare.add_argument('--data-dir', type=Path)
     prepare.add_argument('--write-config', action='store_true')

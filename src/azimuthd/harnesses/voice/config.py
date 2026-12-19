@@ -7,8 +7,8 @@ import math
 from pathlib import Path
 import shutil
 
-from azimuthd.tools.environment import env_value
-from azimuthd.core import paths
+from azimuthd.tools.process.environment import env_value
+from azimuthd.core.edge.ports import paths
 
 PROVIDERS = ('auto', 'deepseek', 'local-whisper', 'codex', 'agy', 'disabled')
 DEFAULT_LOCAL_MAX_AUDIO_SECONDS = 300

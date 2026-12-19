@@ -1,9 +1,9 @@
 """Provisioning and safe read-only summaries of the profile registry."""
 
-from azimuthd.core.config_guard import check_file, require_service_user
+from azimuthd.tools.process.config_guard import check_file, require_service_user
 
-from . import profiles
-from .remote_registry import RegistryUnavailable
+from azimuthd.plugins.preferences import profiles
+from azimuthd.plugins.preferences.remote_registry import RegistryUnavailable
 
 
 def initialize(setup):
@@ -47,20 +47,32 @@ def doctor(cfg, path, data):
 
 
 def audience(cfg, channel, actor):
+    cfg = context.registry_config(cfg)
     try:
         data = profiles.load(cfg['profile_preferences_file'], cfg)
     except (KeyError, OSError, ValueError, TypeError, RegistryUnavailable):
         data = {}
     profile = data.get('profiles', {}).get(channel)
     isolated = cfg.get('isolated_context') or (profile or {}).get('isolated_context')
-    user = (data.get('users', {}).get(actor) or {}) if actor and not isolated else {}
+    # Callers use the admitted session snapshot; a naked actor is not a binding.
+    from types import SimpleNamespace
+    platform = cfg.get('outlet_platform') or ('qq' if str(channel).isdigit() else 'slack')
+    session = SimpleNamespace(config=cfg, target=SimpleNamespace(platform=platform, channel=channel))
+    slot = context.calibration_slot(session, actor) if not isolated else None
+    user = (data.get('users', {}).get(slot) or {}) if slot else {}
     return user.get('audience_overlay') or {}, profiles.resolve_announce_tool_reuse(cfg, profile, user), bool(data)
 
 
-from azimuthd.core.plugin_registry import Plugin, deferred
-from . import context
+from azimuthd.core.capabilities.plugins.plugin_registry import Plugin, deferred
+from azimuthd.plugins.preferences import context
+
+def cognitive_preferences():
+    from azimuthd.plugins.preferences.cognitive_backend import migrate, rollback
+    return migrate, rollback
+
 
 PLUGIN = Plugin(
     cli=deferred('.cli', 'register', package=__package__), initialize=initialize, doctor=doctor, context=context.provide, http=deferred('.surface', 'router', package=__package__),
-    hooks={'announce_tool_reuse': profiles.resolve_announce_tool_reuse, 'audience': audience, 'profile_registry': lambda: profiles},
+    hooks={'announce_tool_reuse': profiles.resolve_announce_tool_reuse, 'audience': audience, 'profile_registry': lambda: profiles,
+           'cognitive_preferences': cognitive_preferences},
 )

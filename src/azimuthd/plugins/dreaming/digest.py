@@ -1,4 +1,4 @@
-from azimuthd.core.events.sdk import DREAM_RUN_COMPLETED, DREAM_RUN_FAILED, DREAM_RUN_SKIPPED
+from azimuthd.core.events.bus.sdk import DREAM_RUN_COMPLETED, DREAM_RUN_FAILED, DREAM_RUN_SKIPPED
 
 
 class DigestPublisher:

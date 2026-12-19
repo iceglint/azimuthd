@@ -21,7 +21,7 @@ const { ctx } = await runProfile({
   args: [],
 })
 try {
-  const names = ['cortex_status', 'cortex_setup', 'cortex_control']
+  const names = ['azimuth_status', 'azimuth_setup', 'azimuth_control']
   const registered = ctx.tools.schemas().map((x) => x.name)
   for (const n of names) assert(registered.includes(n), n + ' not registered')
   const assembly = await ctx.systemPrompt.assemble({})
@@ -31,7 +31,7 @@ try {
       {
         type: 'tool-call',
         id: 'smoke',
-        name: 'cortex_status',
+        name: 'azimuth_status',
         arguments: '{}',
       },
     ],
@@ -46,7 +46,7 @@ try {
   assert.equal(result.alive, false)
   assert.equal(result.config.path, process.env.CORTEX_CONFIG)
   console.log(
-    'cortex_status called from the installed registry: offline endpoint correctly diagnosed.',
+    'azimuth_status called from the installed registry: offline endpoint correctly diagnosed.',
   )
   console.log(
     'Loaded installed profile: ' +

@@ -8,7 +8,7 @@ No third-party IM client or service account is bundled by this contract.
 ## 1. Register and bind explicitly
 
 `SurfaceAdapter` is the northbound contract. `PlatformAdapter` remains an alias
-with its v0.4.2 positional constructor order. The `cortex.platforms` entry point
+with its v0.4.2 positional constructor order. The `azimuthd.platforms` entry point
 group is unchanged. A Surface can represent a CLI, document panel or Web UI.
 The public `test_surface_custom_e2e.py` demonstrates admission through `Ingress`,
 a Turn and a confirmed delivery without importing `cortex_im`.
@@ -32,18 +32,18 @@ are rejected before delivery admission. Use `validate_part_options` for
 Surface-specific part source options. Unrelated legacy extension fields retain
 their previous behavior.
 
-Declare your package's adapter in the `cortex.platforms` entry-point group.
+Declare your package's adapter in the `azimuthd.platforms` entry-point group.
 Set the provider factory under `providers.<name>.factory` in the host config.
 The entry point declares optional routing and task hooks; it does not start a
 listener or install itself into any group.
 
 ```toml
-[project.entry-points."cortex.platforms"]
+[project.entry-points."azimuthd.platforms"]
 example = "example_im.adapter:ADAPTER"
 ```
 
 ```python
-from cortex.platform_registry import SurfaceAdapter
+from azimuthd.core.edge.ports.platform_registry import SurfaceAdapter
 
 ADAPTER = SurfaceAdapter(
     "example",
@@ -62,9 +62,9 @@ transport until explicitly enrolled with their own managed bindings.
 
 ## 2. Inbound, silent archive and delivery
 
-The shared IM helpers live in `cortex_im.inbound`, `archive`, `audience`,
+The shared IM helpers live in `azimuthd.im.interaction.inbound`, `archive`, `audience`,
 `presentation`, `indicators`, `commands` and `triggers`. `ManagedTransport`
-remains in `cortex.managed_transport` as a Core custody contract. A non-IM
+remains in `azimuthd.core.edge.ports.managed_transport` as a Core custody contract. A non-IM
 Surface uses Core `Ingress` and `Delivery` directly.
 
 QQ and Slack use `Inbound.for_store(ingress, store)`. The raw `ArchiveEvent`
@@ -162,7 +162,7 @@ Do not edit the policy around the writer or infer a successful policy write from
 the DB projection alone.
 
 Register operations with `ManagedOperation(capability, handler, readonly=...)`.
-Discovery uses `POST /cortex/v1/operation` with operation `catalog`. A handler
+Discovery uses `POST /v1/operation` with operation `catalog`. A handler
 receives an `OperationContext` containing the trusted identity and target.
 Validate its payload without accepting replacement route, subject, or archive
 bindings. Synchronous writes run under the policy commit guard; slow external
@@ -173,7 +173,7 @@ managed final replies use `reply.final`, attached to the same bound delivery.
 The current committed grant is checked at the provider write even if the turn
 has finished. A permission to read back a receipt is not permission to resend.
 
-`cortex.task_mcp.server(None)` exposes only generic schemas and cannot execute.
+`azimuthd.core.edge.http.task_mcp.server(None)` exposes only generic schemas and cannot execute.
 A bound server narrows its catalog; actual HTTP execution and capability checks
 stay server-side. This follows the MCP separation of [listing and calling tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools);
 tool disclosure by itself does not grant authority. Do not pass the managed

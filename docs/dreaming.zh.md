@@ -22,7 +22,7 @@ Dreaming 将增量证据交给任务处理，分五步：
 
 路径以配置文件为基准；此例要求 `workspace` 是 Git 工作树。可用 `azimuthctl dream list --config dreaming.json` 和 `azimuthctl dream plan docs --config dreaming.json` 查看；`azimuthctl dream run docs --config dreaming.json --dry-run` 同样只读。
 
-运行器设置、状态、结算与回滚见[子系统参考](cortex/unified-subsystems.zh.md#dreaming)。初始化和生成计划不会自动调度任务；回滚游标也无法撤销外部副作用。
+运行器设置、状态、结算与回滚见[子系统参考](unified-subsystems.zh.md#dreaming)。初始化和生成计划不会自动调度任务；回滚游标也无法撤销外部副作用。
 
 ## 开箱参考预设
 
@@ -54,7 +54,7 @@ mtime 仅作线索；群记忆应指向唯一对应的群历史。
 
 半公开 QQ 群或启用成员上下文的公开 QQ 群，可在成员交互回合当场写入本人偏好，不依赖 Dreaming。
 使用 `group-profiles-v1`（含旧格式声明）的部署，可让宿主侧任务调用
-`cortex_qq.protocol.preference_dreaming.consolidate`。先读取该成员及修订号，
+`azimuthd.surfaces.qq.gateway.protocol.preference_dreaming.consolidate`。先读取该成员及修订号，
 再按交付形态／解释深度／遇阻呈现提交经证据核对的同义键；目标轴已有
 待合并试行项时，把轴键也加入该组。两条不同的成员消息相互印证时可升档；
 任务可传入相矛盾的键和可选的陈旧截止时间。归并不覆盖已确认条目和本人撤销，

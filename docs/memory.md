@@ -1,35 +1,37 @@
-# Private memory, Trace v5 and context rebuilding
+# Private memory, history search and context rebuilding
 
-Azimuthd stores the conversation in the local state directory and the selected
-harness's native history. Context rebuilding reads those records locally and
-projects clean conversation I/O. The projection uses zero model calls.
+Azimuthd's local history ledger and retained Core I/O are the durable
+conversation record. A harness's native session is a disposable execution
+cache. Context rebuilding projects the logical session's clean I/O locally
+without model calls or a read of the old native transcript.
 
-## Private recall and Trace v5
+## Private recall and history search
 
 Private-session continuity combines recent owner conversations, topic matches
 and overlapping repository/file activity. Source trust metadata controls which
 records are eligible. Public and semi-public conversations do not receive
 private cross-session recall. Historical text does not grant action authority.
 
-The bundled readers support local Codex, AGY, DSH, Claude Code and OpenCode
-histories. Trace v5 stores source pointers, I/O previews, Chinese adjacent
-bigrams, word tokens and file references. Search uses BM25 with recency decay.
-Thread search also checks stored source titles. A title-only hit has zero
-content relevance and follows content hits. It never generates a summary.
+Continuity reads the durable ledger for recent owner conversations and topic
+matches. Tool and capability recall searches workspace and, in private
+sessions, shared documentation. Live repository overlap uses Core session
+bindings and local worktree activity.
 
 ```sh
-trace-search sync --all
 trace-search threads "search terms" --expand
-trace-search by-file src/example.py --repo /path/to/repo
+trace-search query "search terms"
 trace-view SESSION --preset io --turns
 trace-view SESSION --preset io --turn 3
 trace-view SESSION --brief
 ```
 
-Queries are read-only unless `--sync` is supplied. `--brief` shows the indexed
-title, file references and a deterministic turn outline. The default index is
-`<data_dir>/local-retrieval/trace.sqlite3`. Protect it like the original private
-conversation history. See the [bundled tools guide](bundled-tools.md).
+Queries read `<data_dir>/history/qa.sqlite3`; `--sync` explicitly projects Core
+history first. `--brief` provides a deterministic turn outline. Tool process
+details are not indexed: `trace-view SESSION --preset cli` reads still-retained
+managed local traces. Expired managed caches are retired locally, never uploaded.
+Only Core-owned sessions are candidates. Current use, active attach leases,
+unconfirmed human I/O or outstanding configured metering keep the files in place.
+Direct CLI sessions are preserved. See the [bundled tools guide](bundled-tools.md).
 
 ## Zero-model projection
 
@@ -75,6 +77,7 @@ Use the task-bound CLI to inspect or queue a reset for the next turn.
 ```sh
 azimuthctl context status
 azimuthctl context preview --session SESSION
+azimuthctl context preview --session SESSION --assume-native-unavailable --summary-only --json
 azimuthctl context reset --mode task_close --completed "Export delivered"
 azimuthctl context reset --mode phase_cut --deliverables report.md --next-step "Run the next stage"
 azimuthctl context reset --mode epoch --goal "Start a new topic"
@@ -86,9 +89,19 @@ references. `epoch` intentionally starts a new topic. Armed watches survive
 these resets. A reset is acknowledged only after the replacement native turn
 starts, so a failed preparation remains retryable.
 
-Cold recovery reads the original native history and configured archives. If
-the bound history cannot be recovered, it reports the failure before submitting
-the input to an empty native session.
+Missing, retired or expired native sessions are replaced using retained
+same-session I/O, including all available Core rows ahead of the history
+projector. The replacement starts with an explicit notice when earlier I/O
+may be missing, including when no readable events remain. The expiry clock
+uses the last finished turn on that native binding and the same
+`retention.tool_trace_days` horizon as native file retention (3 days by
+default); it neither deletes native files nor waits for them to be restored.
+For Codex, AGY and DSH, a known unreadable native binding reported before
+prompt submission also takes this recovery path. Auth/transport failures and
+uncertain submitted work do not authorize replay. An optimization-only
+projection error leaves the usable binding in place and backs off; explicit
+requests, a newly loaded generation or progress on the affected history can
+reopen the attempt.
 
 Old inferred snapshot fields and derived summary tables are ignored. Existing
 route documents may still contain a user-defined `model_roles.distill` entry

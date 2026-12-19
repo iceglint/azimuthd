@@ -1,7 +1,7 @@
 """Calibration's local model fixture and selection of Core structured inference."""
 import json
 
-from azimuthd.core.structured_transport import structured_runner
+from azimuthd.core.edge.ports.structured_transport import structured_runner
 
 HARNESSES = ("mock", "dsh", "codex", "agy")
 

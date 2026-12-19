@@ -1,8 +1,8 @@
 """Advertise optional calibration CLI and native typed control."""
 import shlex
 
-from azimuthd.core.contracts import CalibrationCommand
-from azimuthd.core.plugin_registry import Plugin, deferred
+from azimuthd.core.edge.ports.contracts import CalibrationCommand
+from azimuthd.core.capabilities.plugins.plugin_registry import Plugin, deferred
 
 
 def calibration_hint(setup):
@@ -17,5 +17,7 @@ PLUGIN = Plugin(
     hooks={
         'calibration_allowed': deferred('.im_flow', 'calibration_allowed', package=__package__),
         'calibration_has_draft': deferred('.im_flow', 'has_draft', package=__package__),
+        'calibration_is_cancel': deferred('.im_flow', 'is_cancel', package=__package__),
+        'calibration_retire_draft': deferred('.im_flow', 'retire_draft', package=__package__),
     },
 )

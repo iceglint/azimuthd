@@ -2,19 +2,19 @@
 
 [简体中文](architecture.zh.md)
 
-Azimuthd is the public distribution. The six Python packages under
-`src/cortex*`, the `/cortex/v1` API and existing `CORTEX_*` settings keep their
-names for deployment compatibility. `azimuthctl` and `azimuth-task` are the
-public commands; `cortexctl` and `cortex-task` remain compatibility aliases.
+Azimuthd is the public distribution. The source and wheel expose a single
+`azimuthd` namespace. Use `azimuthctl`, `azimuth-task`, `/v1/*` and `AZIMUTH_*`
+for new integrations. See the [transition guide](v090-compatibility.md)
+for temporary protocol and CLI fallbacks.
 
 ```text
-azimuthd_tools   bundled local CLI tools; no Core, driver or adapter imports
-cortex_router    stable listener, backend drain and connection-level reconnect; no adapter imports
-cortex_input     durable intake; no adapter or Core import required
-cortex           routes, stores, prompt plans, workers, event and plugin APIs
-cortex_harness   native execution drivers built against Core contracts
-cortex_slack     Slack ingress, bindings and delivery (depends on Core + drivers)
-cortex_qq        OneBot transport, bindings and delivery (same dependency direction)
+azimuthd.tools   bundled local CLI tools; no Core, driver or adapter imports
+azimuthd.router    stable listener, backend drain and connection-level reconnect; no adapter imports
+azimuthd.im     durable intake; no adapter or Core import required
+azimuthd.core    routes, stores, prompt plans, workers, event and plugin APIs
+azimuthd.harnesses   native execution drivers built against Core contracts
+azimuthd.surfaces.slack     Slack ingress, bindings and delivery (depends on Core + drivers)
+azimuthd.surfaces.qq        OneBot transport, bindings and delivery (same dependency direction)
 dsh-plugin       independent ESM bundle; calls CLI and HTTP, not Python internals
 ```
 
@@ -24,7 +24,7 @@ via `Last-Event-ID`. Durable task state and platform delivery receipts belong
 to Core.
 
 Core does not import Slack or QQ implementations. Adapter-specific hooks are
-declared through `cortex.platforms` entry points. A `PlatformAdapter` can provide
+declared through `azimuthd.platforms` entry points. A `PlatformAdapter` can provide
 route validation, root binding, native continuation, integration bindings and
 scheduler ticks. Transport providers independently implement send/inspect and
 return checkpoints or confirmed native receipts. Keep platform mechanics and
@@ -51,7 +51,7 @@ store a future timer, service state or child-session condition in Core, so a
 turn can end without polling until another process makes progress. They require
 the managed workers/scheduler; starting a local chat does not start them.
 
-See [portable subsystems](cortex/unified-subsystems.md) and the
+See [portable subsystems](unified-subsystems.md) and the
 [release contract](RELEASE-SPEC.md).
 
 

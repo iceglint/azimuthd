@@ -2,9 +2,9 @@
 import asyncio
 from pathlib import Path
 
-from .engine import CANCEL, CONFIRM, Dialogue
-from .persistence import change, describe
-from .runner import HARNESSES, build_runner
+from azimuthd.plugins.calibration.engine import CANCEL, CONFIRM, Dialogue
+from azimuthd.plugins.calibration.persistence import change, describe
+from azimuthd.plugins.calibration.runner import HARNESSES, build_runner
 
 def register(sub):
     parser = sub.add_parser("calibrate", help="Optionally calibrate communication preferences")
@@ -23,8 +23,8 @@ def register(sub):
 
 
 def run(args):
-    from azimuthd.core.onboarding import _read, config_path, runtime_paths
-    from azimuthd.core.routes import validate_routes_payload
+    from azimuthd.core.host.lifecycle.onboarding import _read, config_path, runtime_paths
+    from azimuthd.core.policy.routes.routes import validate_routes_payload
 
     path = config_path(args.config)
     cfg = _read(path)

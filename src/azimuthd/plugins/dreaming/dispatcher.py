@@ -4,11 +4,11 @@ import json
 import os
 from uuid import uuid4
 
-from azimuthd.core.paths import env_value
-from azimuthd.core.files import atomic_write_json
-from azimuthd.core.cli import task_api_request_json
-from azimuthd.core.task_identity import resolve_task_token
-from azimuthd.core.task_queries import delivery_execution_states
+from azimuthd.core.edge.ports.paths import env_value
+from azimuthd.core.authority.grants.files import atomic_write_json
+from azimuthd.core.host.lifecycle.cli import task_api_request_json
+from azimuthd.core.authority.identity.task_identity import resolve_task_token
+from azimuthd.core.runtime.sessions.store_queries import delivery_execution_states
 
 
 class DryRunRunner:
@@ -54,7 +54,7 @@ class CortexApiRunner:
                 api_url=self.job.api_url,
                 token=token,
                 method="POST",
-                path="/cortex/v1/send",
+                path="/v1/send",
                 payload={
                     "request_key": request["run_id"],
                     "mode": "c2c",

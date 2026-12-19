@@ -18,7 +18,7 @@ def main():
     if args.preflight:
         if args.platform != 'slack':
             parser.error('--preflight is available for the Slack listener')
-        preflight = importlib.import_module('azimuthd.surfaces.' + args.platform + '.settings').preflight
+        preflight = importlib.import_module('azimuthd.surfaces.' + args.platform + '.product.settings').preflight
         try:
             print(f'Slack listener preflight passed: {preflight(root)}')
         except (ValueError, OSError, KeyError) as exc:
@@ -30,14 +30,14 @@ def main():
     if not root.get('checkout'):
         from importlib.metadata import version
         root['_loaded_generation'] = {'package_version': version('azimuthd')}
-        module = importlib.import_module('azimuthd.surfaces.' + args.platform + '.listener')
+        module = importlib.import_module('azimuthd.surfaces.' + args.platform + '.source.listener')
     else:
         with (Path(root['state_dir']) / 'checkout.lock').open('a+') as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
             commit = subprocess.check_output(['git', '-C', root['checkout'], 'rev-parse', 'HEAD'], text=True).strip()
             dirty = bool(subprocess.check_output(['git', '-C', root['checkout'], 'status', '--porcelain'], text=True).strip())
             root['_loaded_generation'] = {'git_commit': commit, 'worktree_dirty': dirty}
-            module = importlib.import_module('azimuthd.surfaces.' + args.platform + '.listener')
+            module = importlib.import_module('azimuthd.surfaces.' + args.platform + '.source.listener')
     asyncio.run(module.run(root))
 
 

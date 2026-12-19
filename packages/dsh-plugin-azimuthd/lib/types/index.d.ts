@@ -5,9 +5,6 @@ export interface Config {
   /** Ask once for a visible answer when a turn would end empty. */
   enableTurnCritic?: boolean
   pluginsDir?: string
-  pluginPolicy?: string
-  controllerId?: string
-  accessTier?: 'public' | 'semi_public' | 'private'
   dreamConfig?: string
   autoUpdate?: boolean
   autoUpdateIntervalHours?: number
@@ -16,7 +13,9 @@ export interface Config {
   npmRegistryUrl?: string
   /** Enable the private local Surface integration (default false). */
   attachSurface?: boolean
-  /** Automatically attach each DSH session, or attach with cortex_attach. */
+  /** Temporarily register Cortex tool-name aliases for older automation (default false). */
+  legacyToolAliases?: boolean
+  /** Automatically attach each DSH session, or attach with azimuth_attach. */
   attachMode?: 'auto' | 'manual'
   surfaceName?: string
   surfaceTokenFile?: string

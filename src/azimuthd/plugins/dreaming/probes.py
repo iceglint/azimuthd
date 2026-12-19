@@ -10,8 +10,8 @@ import subprocess
 import time
 from typing import Protocol
 
-from azimuthd.core.task_queries import observed_turns_after
-from .schema import PRESETS
+from azimuthd.core.runtime.sessions.store_queries import observed_turns_after
+from azimuthd.plugins.dreaming.schema import PRESETS
 
 
 @dataclass

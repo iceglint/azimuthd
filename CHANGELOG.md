@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.9.5
+
+- Consolidated the Python distribution under `src/azimuthd/` and removed nine legacy `cortex*` forwarding packages. Standardized `/v1/*` routes, `X-Azimuth-*` headers, `AZIMUTH_*` environment variables, and deployment templates with temporary rolling-upgrade shims. The DSH plugin now exposes `azimuth_status`, `azimuth_setup`, and `azimuth_control`. See the [v0.9 compatibility guide](docs/v090-compatibility.md).
+- Unified account and provider authentication, and streamlined first-run setup with `azimuthctl onboard`. See the [installation guide](INSTALL.md).
+- Moved wakeups to event-bus timers and retired legacy polling. Added inbound `transfer-input` and thin-foreground session coordination through `alignment_guard`, `run_progress`, and `/v1/sessions/related`.
+- Redesigned authority around task lineage, scoped administration, field policies, and signed `TurnGrant` capabilities, advancing Core storage to schema v26 with idempotent legacy `qq_route_previews` upgrade migration.
+- Added the optional Rust infrastructure sidecar `azimuth-rt` and build/runtime documentation for low-RSS router, MCP, and egress hosting.
+- Added eager asynchronous native voice archiving and searchability.
+- Added QQ content-refusal recovery and a three-day default retention period for managed native harness caches, with custody and usage checks.
+- Added protocol-loopback black-box intent tests, improved public test-suite speed, and fixed Debian clean-install compatibility.
+
 ## v0.8.0
 
 - Reorganized the runtime into seven modules (`core`, `router`, `im`, `surfaces`, `harnesses`, `plugins`, and `tools`) with enforced one-way dependencies and compatibility shims for the 0.8.0 transition.

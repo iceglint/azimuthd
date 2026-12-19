@@ -7,8 +7,9 @@ from pathlib import Path
 import sys
 
 from . import history_path, ro
-from .read import card, channel_id, events, resolve, search
-from ..trace_schema import canonical_repo_root
+from .read import card, channel_id, events, rebuild_cards, resolve, search
+from .terms import snippet
+from .trace_schema import canonical_repo_root
 
 
 def qa_path(db, core=None):
@@ -17,14 +18,36 @@ def qa_path(db, core=None):
     return history_path(Path(core).parent if core else None)
 
 
+def core_conversation(core_path, key, channel=None):
+    with closing(ro(core_path)) as core:
+        rows = core.execute("""SELECT session_id,json_extract(data,'$.target.channel') FROM sessions
+            WHERE (session_id=? OR json_extract(data,'$.target.thread')=?
+                   OR json_extract(data,'$.native_session_id')=?)
+              AND (? IS NULL OR json_extract(data,'$.target.channel') IS ?)""",
+            (key,key,key,channel,channel)).fetchall()
+        exact = [row for row in rows if row[0]==key]
+        matches = exact or rows
+        if len(matches)!=1:
+            raise ValueError('conversation not found or ambiguous')
+        sid,channel = matches[0]
+        count = core.execute('SELECT count(*) FROM turns WHERE session_id=?',(sid,)).fetchone()[0]
+        return dict(conv_id=sid, channel_id=channel, turn_count=count)
+
+
 def view(a, argv, *, bounded, turn_spec):
     try:
-        with closing(ro(qa_path(a.db, a.core))) as db:
+        from azimuthd.tools.process.local_config import core_db
+        core = Path(a.core) if a.core else core_db()
+        path = qa_path(a.db, a.core)
+        with closing(ro(path)) as db:
             sid = a.session or a.conversation or a.native
             channel = channel_id(db, a.channel) if a.channel else None
             here = os.environ.get('CORTEX_SESSION_ID') or os.environ.get('AZIMUTH_SESSION_ID')
             if not sid and not channel and here:
-                context = resolve(db, here)
+                try:
+                    context = resolve(db, here)
+                except ValueError:
+                    context = core_conversation(core, here)
                 channel = context['channel_id']
             if a.path:
                 raise ValueError('IO view uses a conversation ID; import external conversation history first')
@@ -61,8 +84,14 @@ def view(a, argv, *, bounded, turn_spec):
                 ids = a.sessions_file.read_text().splitlines()
             lines = []
             for key in filter(None, ids):
-                conv = resolve(db, key, channel)
-                rows = events(db, conv['conv_id'], a.since, a.until)
+                try:
+                    conv = resolve(db, key, channel)
+                except ValueError:
+                    conv = core_conversation(core,key,channel)
+                    cards = rebuild_cards(path,core,conv['conv_id'],a.since,a.until)
+                    rows = [dict(r,kind=r['input_source']) for r in cards[1:]]
+                else:
+                    rows = events(db, conv['conv_id'], a.since, a.until)
                 if a.owner_only:
                     rows = [r for r in rows if r['is_owner'] and r['kind'] == 'user']
                 if a.input_source:
@@ -127,7 +156,17 @@ def view(a, argv, *, bounded, turn_spec):
 def trace_search(a):
     if a.command == 'by-file' or getattr(a,'file',None) or getattr(a,'tool',None) or getattr(a,'source_scan',False):
         raise ValueError('tool footprint lookup is retired; use a local tool-process trace view')
-    with closing(ro(qa_path(a.db, getattr(a,'core',None)))) as db:
+    path = qa_path(a.db, getattr(a,'core',None))
+    if getattr(a, 'sync', False):
+        from azimuthd.tools.process.environment import host_tools_available
+        from azimuthd.tools.process.local_config import core_db
+        from .project import project
+        if not host_tools_available():
+            raise ValueError('history projection is unavailable in this session')
+        project(Path(a.core) if a.core else core_db(), path, drain=True)
+    if getattr(a, 'include_classifiers', False):
+        raise ValueError('--include-classifiers applies only to the retired native trace index')
+    with closing(ro(path)) as db:
         if a.command == 'stats':
             print(json.dumps(dict(events=db.execute('SELECT count(*) FROM qa_events').fetchone()[0],
                                   conversations=db.execute('SELECT count(*) FROM conversations').fetchone()[0])))
@@ -141,33 +180,45 @@ def trace_search(a):
             print(json.dumps(dict(row),ensure_ascii=False) if a.full else row[a.field or 'text'])
             return 0
         kind = {'assistant':'final'}.get(a.role,a.role)
+        if a.private_only and a.scope and a.scope!='owner_private':
+            raise ValueError('--private-only conflicts with --scope restricted')
         kind = a.input_source or kind
         origin = {'attached_surface':'core_surface','local_external':'imported_harness'}.get(a.origin,a.origin)
         rows = search(db,a.query,scope='owner_private' if a.private_only else a.scope,
                       channel=a.channel,workspace=a.workspace,origin=origin,harness=a.engine,
                       repo=canonical_repo_root(a.repo) if a.repo else None,
                       since=a.since,until=a.until,human=a.human_only,owner=a.owner_only,
-                      kind=kind,limit=-1 if a.command=='threads' else a.limit,
-                      profile=a.profile,conv=a.conversation,recent=a.sort=='recent')
-        chosen, seen = [], set()
+                      kind=kind,limit=a.limit,threads=a.command=='threads',
+                      profile=a.profile,conv=a.conversation,recent=a.sort=='recent',
+                      half_life_days=a.half_life_days, expand=getattr(a,'expand',0))
+        chosen = []
         for row in rows:
             cid = row['conv_id']
-            if a.command == 'threads' and cid in seen:
-                continue
-            seen.add(cid)
-            row.update(entry_id=row['event_id'], session_id=cid, preview=row['text'][:600], ts=row['event_ts_iso'])
-            if a.command == 'threads' and a.expand:
-                row['turn'] = [r for r in events(db,cid) if r['turn_no']==row['turn_no']]
+            row.update(entry_id=row['event_id'], session_id=cid, preview=snippet(row['text'],a.query), ts=row['event_ts_iso'])
             chosen.append(row)
-            if len(chosen) >= a.limit:
-                break
         if a.json:
-            print(json.dumps(dict(total=len(chosen),hits=chosen,
-                                 **({'threads':chosen} if a.command=='threads' else {})),ensure_ascii=False))
+            def serialize(rows):
+                return json.dumps(dict(total=len(rows),hits=rows,
+                                       **({'threads':rows} if a.command=='threads' else {})),ensure_ascii=False)
+            rendered = serialize(chosen)
+            while chosen and a.max_tokens and len(rendered.encode())+1>a.max_tokens:
+                chosen.pop()
+                rendered = serialize(chosen)
+            if a.max_tokens and len(rendered.encode())+1>a.max_tokens:
+                raise ValueError('budget is too small for a JSON response')
+            print(rendered)
         else:
+            remaining = a.max_tokens
             for row in chosen:
-                print(f"{row['event_id']} | {row['ts']} | {row['profile_name'] or row['source_kind']} | "
-                      f"{row['conv_id']} T{row['turn_no']} | {row['preview']}")
-                for turn in row.get('turn',[]):
-                    print(f"  {turn['kind']}: {turn['text']}")
+                label = f" | {row['hits']} 条命中" if 'hits' in row and a.command=='threads' else ''
+                if row['match_tier']:
+                    label += (' | 前缀匹配' if row['match_tier']==1 else ' | 部分词匹配')
+                head = (f"{row['event_id']} | {row['ts']} | {row['profile_name'] or row['source_kind']} | "
+                        f"{row['conv_id']} T{row['turn_no']}{label} | {row['preview']}")
+                text = '\n'.join([head,*(f"  {r['kind']}: {r['text']}" for r in row.get('turn',[]))])
+                if remaining is not None:
+                    remaining -= len(text.encode())+1
+                    if remaining<0:
+                        break
+                print(text)
         return 0

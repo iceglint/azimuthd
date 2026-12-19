@@ -16,7 +16,7 @@ harness ID used in a model role, e.g. `example_agent/default`.
 example_agent = "example_agent.adapter:ADAPTER"
 ```
 
-The object implements `azimuthd.core.harness_registry.HarnessAdapter`; for example,
+The object implements `azimuthd.core.edge.ports.harness_registry.HarnessAdapter`; for example,
 `ADAPTER = HarnessRegistration(ExampleOwner)`. The factory accepts
 `transcriber=None` and constructs one `HarnessRun` owner. A run receives
 the selected session (including sandbox settings and any native resume
@@ -76,11 +76,12 @@ declines `STREAM_CLOSED` (the stream ended without its terminating frame),
 Cortex can retry that request once **inside the same native step**. It
 requires confirmed input consumption, no answer text or side effects, and
 enough time left for the existing `transient_retry` backoff. It does not
-submit another ACP prompt or enter shared provider cooldown.
+submit another ACP prompt or affect another turn.
 
 Confirmed hard quota, authentication and gateway model-forbidden errors can
-start scoped cooldown. Plain 429/502/503 and disconnects are transient and use
-same-route backoff first, without shared cooldown. Local model/parameter errors
+allow ordered fallback in the current turn if replay is safe. No failure
+updates shared routing state. Plain 429/502/503 and disconnects are transient
+and use same-route backoff first. Local model/parameter errors
 stop. After output or side effects, only a confirmed transient failure can
 continue the same native conversation using references to the original inputs.
 Cross-candidate switching stops. An uncertain submitted outcome stops both retry

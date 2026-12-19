@@ -30,6 +30,14 @@ export async function control(config, { action, event, id }, signal) {
     const { updateStatus } = await import('./update.js')
     return { ok: true, result: await updateStatus(config, signal) }
   }
+  if (action === 'plugins_list' && azimuthEnv('TASK_TOKEN')) {
+    const r = await request(base(config), '/v1/grant', {
+      signal, headers: { 'X-Azimuth-Task': azimuthEnv('TASK_TOKEN') },
+    })
+    return r.ok && r.data?.plugin_catalog && typeof r.data.plugin_catalog === 'object'
+      ? { ok: true, transport: 'http', result: r.data.plugin_catalog }
+      : { ok: false, transport: 'http', status: r.status }
+  }
   if (action === 'events_list' || action === 'events_publish') {
     const publish = action === 'events_publish'
     if (
@@ -46,7 +54,7 @@ export async function control(config, { action, event, id }, signal) {
     const token =
       azimuthEnv(publish ? 'SERVICE_TOKEN' : 'TASK_TOKEN')
     const headers = token
-      ? { [publish ? 'X-Cortex-Service' : 'X-Cortex-Task']: token }
+      ? { [publish ? 'X-Azimuth-Service' : 'X-Azimuth-Task']: token }
       : {}
     const r = await request(
       base(config),
@@ -97,7 +105,6 @@ export async function control(config, { action, event, id }, signal) {
     '--config',
     config.dreamConfig ?? cfg.dreaming_config ?? join(dir, 'dreaming.json'),
   ]
-  const pluginPolicy = config.pluginPolicy ?? cfg.plugin_policy
   const argv = {
     packs: id ? ['packs', 'render', id] : ['packs', 'list'],
     dream_status: ['dream', 'status', ...dream, ...(id ? [id] : [])],
@@ -107,13 +114,6 @@ export async function control(config, { action, event, id }, signal) {
       'list',
       '--plugins-dir',
       config.pluginsDir ?? cfg.plugins_dir ?? join(dir, 'plugins'),
-      '--controller-id',
-      config.controllerId ?? 'dsh',
-      '--access-tier',
-      config.accessTier ?? 'private',
-      ...(typeof pluginPolicy === 'string' && pluginPolicy
-        ? ['--policy', pluginPolicy]
-        : []),
     ],
   }[action]
   const r = await run(

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 from contextlib import closing
 from importlib import import_module
+from importlib.util import find_spec
 from importlib.metadata import version
 import json
 import os
@@ -20,10 +21,9 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     modules = (
-        'azimuthd.core', 'azimuthd.core.native_mcp_config', 'azimuthd.core.session_instructions',
-        'cortex', 'cortex.native_mcp_config', 'cortex.session_instructions',
-        'cortex.egress.native_progress', 'cortex.runtime.memory_events',
-        'cortex_slack.config_path',
+        'azimuthd.core', 'azimuthd.core.runtime.sessions.native_mcp_config', 'azimuthd.core.runtime.sessions.session_instructions',
+        'azimuthd.core.edge.ports.native_progress', 'azimuthd.core.runtime.sessions.memory_events',
+        'azimuthd.surfaces.slack.product.config_path',
     )
     origins = {}
     for name in modules:
@@ -31,7 +31,9 @@ def main():
         assert path.is_relative_to(Path(sys.prefix).resolve()), (name, path, sys.prefix)
         origins[name] = str(path)
 
-    assert import_module('cortex.store') is import_module('azimuthd.core.store')
+    for name in ('cortex', 'cortex_harness', 'cortex_im', 'cortex_input', 'cortex_plugins',
+                 'cortex_qq', 'cortex_router', 'cortex_slack', 'azimuthd_tools', 'azimuthd_site'):
+        assert find_spec(name) is None, name
     tool_env = {key: value for key, value in os.environ.items()
                 if not key.startswith(('AZIMUTH_', 'CORTEX_')) and key != 'PYTHONPATH'}
     bindir = Path(sys.executable).parent
@@ -46,6 +48,7 @@ def main():
     for name in ('azimuth-task', 'cortex-task'):
         result = subprocess.run([str(bindir / name), '--help'], capture_output=True, text=True, env=tool_env)
         assert result.returncode == 0 and 'usage:' in result.stdout.lower(), (name, result)
+        assert 'delegate' in result.stdout and 'standing-grant' not in result.stdout + result.stderr, (name, result)
 
     for selection in ('default', 'none'):
         env = {key: value for key, value in os.environ.items()
@@ -58,7 +61,7 @@ def main():
         state = output / selection
 
         def command(*arguments):
-            result = subprocess.run([sys.executable, '-I', '-m', 'azimuthd.core.cli', *map(str, arguments)],
+            result = subprocess.run([sys.executable, '-I', '-m', 'azimuthd.core.host.lifecycle.cli', *map(str, arguments)],
                                     cwd=output, env=env, capture_output=True, text=True)
             assert result.returncode == 0, (arguments, result.stdout, result.stderr)
             return json.loads(result.stdout)
@@ -79,13 +82,36 @@ def main():
                                     for row in rows), (table, rows)
         (output / f'{selection}-chat.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
 
-    from cortex.contracts import Session, Target
-    from cortex.native_mcp_config import normalize_session_mcp
-    from cortex.session_instructions import SessionInstructions
-    from cortex.store import Store
-    from cortex_harness.custom_provider import codex_launch_command
-    from cortex.runtime.memory_events import MemoryEventWake
-    from cortex_slack.config_path import config_path
+    # Exercise account onboarding from the installed CLI without an upstream
+    # provider or hand-edited route JSON. The Mock calls above prove delivery.
+    fixture = output / 'fixture-dsh'
+    fixture.write_text('#!/bin/sh\nprintf "fixture-dsh\\n"\n')
+    fixture.chmod(0o700)
+    state = output / 'managed-auth'
+    key = 'fixture-credential-never-print'
+    env['DEEPSEEK_API_KEY'] = key
+    command('init', '--platform', 'cli', '--harness', 'dsh', '--dsh-executable', fixture,
+            '--data-dir', state, '--api-url', 'http://127.0.0.1:1', '--import-login', 'DEEPSEEK_API_KEY', '--json')
+    settings = ('--config', state / 'config.json', '--json')
+    discovery = command('auth', 'discover', *settings)
+    auth = command('auth', 'status', *settings)
+    command('auth', 'bind', 'dsh-local', '--target', 'cli:local', *settings)
+    assert any(row['id'] == 'dsh-local' and row['ready'] and row['routes'] == ['cli:local']
+               for row in auth['accounts']), auth
+    verification = command('policy', 'verify', *settings)
+    assert verification['ok'] and 'accounts' in verification['checks'], verification
+    plan = command('up', '--plan', *settings)
+    evidence = {'discover': discovery, 'status': auth, 'verify': verification, 'startup_plan': plan}
+    assert key not in json.dumps(evidence)
+    (output / 'managed-auth-results.json').write_text(json.dumps(evidence, indent=2) + '\n')
+
+    from azimuthd.core.edge.ports.contracts import Session, Target
+    from azimuthd.core.runtime.sessions.native_mcp_config import normalize_session_mcp
+    from azimuthd.core.runtime.sessions.session_instructions import SessionInstructions
+    from azimuthd.core.host.composition.ledger import Store
+    from azimuthd.harnesses.common.custom_provider import codex_launch_command
+    from azimuthd.core.runtime.sessions.memory_events import MemoryEventWake
+    from azimuthd.surfaces.slack.product.config_path import config_path
 
     assert codex_launch_command({'plugins_enabled': False, 'codex_executable': 'example-codex'}, {}) == [
         'example-codex', 'app-server']

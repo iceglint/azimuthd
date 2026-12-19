@@ -5,7 +5,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from azimuthd.core.rendering.service_assets.client import RenderServiceClient
+from azimuthd.core.capabilities.media.rendering.service_assets.client import RenderServiceClient
 
 
 def parse_resource(value: str) -> tuple[str, Path]:

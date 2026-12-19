@@ -1,11 +1,45 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+
+import sys
 
 import pytest
 
-from cortex_qq.configs import ControllerConfig
+# Keep plain helper imports working in both the source tree and a clean export.
+_TEST_ROOT = Path(__file__).resolve().parent
+sys.path[:0] = [str(_TEST_ROOT / name) for name in (
+    'support', 'contracts', 'core', 'harnesses', 'integration', 'legacy',
+    'plugins', 'tools', 'surfaces/qq', 'surfaces/slack', 'site_operations',
+)]
+from suite_env import candidate_subprocess_imports, isolated_provider_availability
+from runtime_ledger import runtime_ledger
+
+from azimuthd.surfaces.qq.product.configs import ControllerConfig
+
+
+@pytest.fixture(autouse=True)
+def private_test_files():
+    """Fixture files should match the test runner's private service umask."""
+    previous = os.umask(0o077)
+    try:
+        yield
+    finally:
+        os.umask(previous)
+
+
+@pytest.fixture(autouse=True)
+def isolated_task_environment(monkeypatch):
+    """Run tests outside the launching Cortex turn, including child CLIs."""
+    for prefix in ("AZIMUTH", "CORTEX"):
+        for suffix in (
+            "API_BASE_URL", "API_URL", "SESSION_ID", "TASK_TOKEN", "SERVICE_TOKEN",
+            "CORE_DB", "PLUGIN_WORKSPACE", "TASK_HTTP_PROXY", "MANAGED_EXECUTION",
+            "PUBLIC_SESSION", "SEMI_PUBLIC_SESSION",
+        ):
+            monkeypatch.delenv(f"{prefix}_{suffix}", raising=False)
 
 
 @pytest.fixture

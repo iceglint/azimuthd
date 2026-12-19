@@ -45,7 +45,7 @@ def database(args, root):
     if value:
         path = Path(value).expanduser()
         return (path if path.is_absolute() else workspace_path(root, path, must_exist=False)).resolve()
-    if data := os.environ.get("CORTEX_DATA_DIR"):
+    if data := os.environ.get("AZIMUTH_DATA_DIR", os.environ.get("CORTEX_DATA_DIR")):
         return (Path(data).expanduser() / "plugins/reading-reuse/catalog.sqlite3").resolve()
     return workspace_path(root, ".cortex/reading-reuse.sqlite3", must_exist=False)
 

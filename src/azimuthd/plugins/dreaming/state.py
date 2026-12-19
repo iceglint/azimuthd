@@ -5,7 +5,7 @@ import fcntl
 import json
 from pathlib import Path
 import re
-from azimuthd.core.files import atomic_write_text
+from azimuthd.core.authority.grants.files import atomic_write_text
 
 
 class AtomicReportAndCursor:

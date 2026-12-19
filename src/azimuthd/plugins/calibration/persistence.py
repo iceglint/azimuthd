@@ -38,7 +38,7 @@ def change(cfg, actor, *, scope="user", channel=None, entry=None):
         blocks[:] = [b for b in blocks if b["id"] != BLOCK_ID]
         if entry is not None:
             blocks.extend(entry["blocks"])
-    return profiles.update(path, mutate, cfg=cfg, notify=False)
+    return profiles.update(path, mutate, cfg=cfg)
 
 
 def describe(cfg, actor, *, scope="user", channel=None):

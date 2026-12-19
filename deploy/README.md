@@ -9,7 +9,7 @@
 ## Cortex Codex 模型目录定时巡检
 
 `cortex/cortex-model-catalog-watch.service` 是 Cortex 部署的独立 oneshot；
-它和 Slack 模型选择共用 `azimuthd.surfaces.slack.models.model_catalog_watch`。
+它和 Slack 模型选择共用 `azimuthd.surfaces.slack.product.models.model_catalog_watch`。
 部署该模块后，从线上 Git 检出安装单元到 `/etc/systemd/system/` 并执行
 `systemctl daemon-reload`。原有 `cortex-model-catalog-watch.timer`、状态目录
 和通知目标不变。验收时运行一次 service，检查

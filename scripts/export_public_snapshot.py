@@ -18,12 +18,13 @@ from release_audit import (
     audit,
     declared_members,
     members_for,
+    uses_public_manifest,
     privacy_findings,
 )
 
 REQUIRED = {'pyproject.toml', 'LICENSE', 'README.md', 'llms.txt',
-            'src/azimuthd/core/cli.py', 'src/azimuthd/_legacy.py', 'src/cortex/cli.py',
-            'src/azimuthd/core/_compat_selectors.json',
+            'src/azimuthd/core/host/lifecycle/cli.py', 'src/azimuthd/_legacy.py',
+            'src/azimuthd/core/edge/ports/_compat_selectors.json',
             'packages/dsh-plugin-azimuthd/package.json', 'scripts/release_audit.py'}
 
 
@@ -45,8 +46,13 @@ def git(root, *args, **identity):
 
 def export(root, dest, *, ref='HEAD', allow_dirty=False):
     commit = git(root, 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}').strip().decode()
-    permitted = (members_for(root) if allow_dirty else
-                 declared_members(tomllib.loads(git(root, 'show', f'{commit}:pyproject.toml').decode()), 'sdist'))
+    if allow_dirty:
+        permitted = members_for(root)
+    else:
+        project = tomllib.loads(git(root, 'show', f'{commit}:pyproject.toml').decode())
+        manifest = (git(root, 'show', f'{commit}:scripts/public-members.txt').decode()
+                    if uses_public_manifest(project) else None)
+        permitted = declared_members(project, 'sdist', manifest_text=manifest)
     if allow_dirty:
         if commit != git(root, 'rev-parse', 'HEAD').strip().decode():
             raise ValueError('--allow-dirty can only be used with the checked out commit')
@@ -117,8 +123,8 @@ def verify(root, *, parent=None):
 
 
 def author_identity(args):
-    name = (args.author_name or os.getenv('CORTEX_RELEASE_AUTHOR_NAME', 'iceglint')).strip()
-    email = (args.author_email or os.getenv('CORTEX_RELEASE_AUTHOR_EMAIL', '24519404+iceglint@users.noreply.github.com')).strip()
+    name = (args.author_name or os.getenv('AZIMUTH_RELEASE_AUTHOR_NAME', os.getenv('CORTEX_RELEASE_AUTHOR_NAME', 'iceglint'))).strip()
+    email = (args.author_email or os.getenv('AZIMUTH_RELEASE_AUTHOR_EMAIL', os.getenv('CORTEX_RELEASE_AUTHOR_EMAIL', '24519404+iceglint@users.noreply.github.com'))).strip()
     local, sep, domain = email.rpartition('@')
     if (not name or any(c in name for c in '<>\r\n') or not sep or not local or not domain
             or domain.casefold().rstrip('.').endswith('.invalid')
@@ -247,8 +253,8 @@ def main():
     history.add_argument('--init-orphan-git', action='store_true')
     history.add_argument('--parent-repo', type=Path, help='local repository containing already published main')
     parser.add_argument('--commit-message', help='required for an incremental milestone')
-    parser.add_argument('--author-name', help='release identity; default: CORTEX_RELEASE_AUTHOR_NAME or iceglint')
-    parser.add_argument('--author-email', help='release identity; default: CORTEX_RELEASE_AUTHOR_EMAIL or iceglint noreply')
+    parser.add_argument('--author-name', help='release identity; default: AZIMUTH_RELEASE_AUTHOR_NAME or iceglint')
+    parser.add_argument('--author-email', help='release identity; default: AZIMUTH_RELEASE_AUTHOR_EMAIL or iceglint noreply')
     parser.add_argument('--verify', action='store_true', help='also accept an existing snapshot for read-only verification')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()

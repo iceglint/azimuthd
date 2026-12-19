@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import json
 import re
 
-from .schema import AMBIGUOUS_FALLBACK, AXIS_LABELS, DEFAULTS, answer_signal, make_rule, render_card
+from azimuthd.plugins.calibration.schema import AMBIGUOUS_FALLBACK, AXIS_LABELS, DEFAULTS, answer_signal, make_rule, render_card
 
 BEHAVIOR = {
     "result_first": "先给结果或可用成品", "context_first": "先交代理解结果所必需的背景",

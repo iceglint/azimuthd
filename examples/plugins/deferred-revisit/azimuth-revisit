@@ -17,7 +17,7 @@ from uuid import uuid4
 
 
 DEFAULT_API = "http://127.0.0.1:18184"
-WAKEUPS = "/cortex/v1/wakeups"
+WAKEUPS = "/v1/wakeups"
 CLOSED = {"done", "cancelled"}
 
 
@@ -32,15 +32,23 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def api(args, method, path, body=None):
-    base = (os.environ.get("CORTEX_API_BASE_URL") or os.environ.get("CORTEX_API_URL") or DEFAULT_API).rstrip("/")
+def task_api_base(args):
+    base = (os.environ.get("AZIMUTH_TASK_API_URL")
+            or os.environ.get("AZIMUTH_API_BASE_URL", os.environ.get("CORTEX_API_BASE_URL"))
+            or os.environ.get("AZIMUTH_API_URL", os.environ.get("CORTEX_API_URL"))
+            or DEFAULT_API).rstrip("/")
     if args.api_url and args.api_url.rstrip("/") != base:
         raise RevisitError("api_base_mismatch", "Use the host-configured Task API base.")
-    token = args.token or os.environ.get("CORTEX_TASK_TOKEN")
+    return base
+
+
+def api(args, method, path, body=None):
+    base = task_api_base(args)
+    token = args.token or os.environ.get("AZIMUTH_TASK_TOKEN", os.environ.get("CORTEX_TASK_TOKEN"))
     if not token:
         raise RevisitError("task_lease_required", "Run in an active task shell or supply --token.")
     req = Request(base + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                  headers={"X-Cortex-Task": token, "Content-Type": "application/json"})
+                  headers={"X-Azimuth-Task": token, "Content-Type": "application/json"})
     try:
         with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=10) as response:
             result = json.load(response)
@@ -314,15 +322,17 @@ def public(record):
 
 def run(args):
     root = args.workspace.resolve(strict=True)
-    session = os.environ.get("CORTEX_SESSION_ID")
+    session = os.environ.get("AZIMUTH_SESSION_ID", os.environ.get("CORTEX_SESSION_ID"))
     prepared = schedule(args, root, session) if args.action == "schedule" else None
     if args.action == "schedule" and args.dry_run:
         draft, content = prepared
         return {"dry_run": True, "id": draft["id"], "payload": arm_payload(draft, timing(args), "<operation-id>", root),
                 "doc": draft["doc"], "document": content}
+    if args.action in {"schedule", "defer", "done", "cancel"}:
+        task_api_base(args)
     if override := args.db or os.environ.get("AZIMUTHD_REVISIT_DB"):
         path = Path(override)
-    elif data_dir := os.environ.get("CORTEX_DATA_DIR"):
+    elif data_dir := os.environ.get("AZIMUTH_DATA_DIR", os.environ.get("CORTEX_DATA_DIR")):
         path = Path(data_dir) / "plugins/deferred-revisit/state.sqlite3"
     else:
         path = checked_path(root, ".cortex/revisits/state.sqlite3", exists=False)
@@ -345,7 +355,7 @@ def run(args):
                 raise RevisitError("revisit_not_found")
             result = public(record)
             if args.with_doc:
-                context = current_wakeup(args, record) if (args.token or os.environ.get("CORTEX_TASK_TOKEN")) else {}
+                context = current_wakeup(args, record) if (args.token or os.environ.get("AZIMUTH_TASK_TOKEN", os.environ.get("CORTEX_TASK_TOKEN"))) else {}
                 if matches_wakeup(record, context.get("origin_wakeup")):
                     snapshot = api(args, "GET", WAKEUPS + "/origin/brief")
                     if not matches_wakeup(record, snapshot.get("origin_wakeup")):

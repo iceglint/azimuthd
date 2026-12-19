@@ -3,11 +3,11 @@
 - `azimuthctl init` creates an owner-only `admin.token` and sets
   `admin_token_file`. Existing installs without that setting retain legacy
   loopback-only management. Before enabling it, configure the operations
-  clients to read the same file and send it as `X-Cortex-Admin`. Never pass it to
+  clients to read the same file and send it as `X-Azimuth-Admin`. Never pass it to
   a harness. Set Core `admin_port` to move the writes to a dedicated loopback
   port; keep that port out of public proxies. The optional
   `observation_service` must name an existing service principal with permission
-  for `POST /cortex/v1/observations/admit`.
+  for `POST /v1/observations/admit`.
 - Router uses its own `admin_token_file`. Optionally add a loopback listener
   under `routes` with `"protocol": "management"` and `"listen": ["127.0.0.1", 18190]`.
   Then set Core's `router_admin_url` to that listener. Do not forward

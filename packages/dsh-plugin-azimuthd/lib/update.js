@@ -1,4 +1,4 @@
-import { azimuthEnv } from './runtime.js'
+import { azimuthEnv, hostToolsAvailable } from './runtime.js'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -17,10 +17,7 @@ const read = async (path) => {
 }
 const home = () => resolve(process.env.DSH_HOME || join(homedir(), '.dsh'))
 const noCheck = () => process.env.AZIMUTHD_NO_UPDATE_CHECK === '1'
-const restricted = (cfg) => (cfg.accessTier && cfg.accessTier !== 'private') ||
-  azimuthEnv('PUBLIC_SESSION') === '1' ||
-  azimuthEnv('SEMI_PUBLIC_SESSION') === '1' ||
-  Boolean(azimuthEnv('PLUGIN_WORKSPACE'))
+const restricted = () => !hostToolsAvailable()
 const managed = () => Boolean(azimuthEnv('SESSION_ID') || azimuthEnv('TASK_TOKEN') || azimuthEnv('MANAGED_EXECUTION') === '1')
 const noInstall = () => process.env.AZIMUTHD_NO_AUTO_UPDATE === '1' ||
   process.env.CI?.toLowerCase() === 'true'
@@ -207,11 +204,11 @@ export async function updateStatus(cfg, signal) {
       const token = azimuthEnv('TASK_TOKEN')
       if (token) {
         const r = await request(base(cfg), '/v1/update',
-          { signal, headers: { 'X-Cortex-Task': token } })
+          { signal, headers: { 'X-Azimuth-Task': token } })
         return r.ok ? r.data : null
       }
       return parsed(await run(await executable('azimuth-task'), ['update-status', '--json'],
-        signal, { ...process.env, AZIMUTH_API_BASE_URL: base(cfg), CORTEX_API_BASE_URL: base(cfg) }))
+        signal, { ...process.env, AZIMUTH_TASK_API_URL: base(cfg) }))
     }
     return parsed(await run(await azimuthExecutable(), ['update', '--status', '--config', configPath(), '--json'], signal))
   }

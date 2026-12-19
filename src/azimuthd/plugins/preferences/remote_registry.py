@@ -39,7 +39,7 @@ def request(cfg, method, payload=None):
         raise RegistryUnavailable('registry response exceeds size budget')
     try:
         data = response.json()
-        from . import profiles
+        from azimuthd.plugins.preferences import profiles
         profiles.validate(data)
         if (data['team_id'], data['owner_user_id']) != (cfg['team_id'], cfg['owner_user_id']):
             raise ValueError('preferences owner/team mismatch')

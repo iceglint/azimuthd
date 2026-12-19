@@ -8,7 +8,7 @@ Cold Cards (`profile-preferences-cold.json`):
   - `facts`: Compact source coordinates (`ref`, verbatim `quote`, extraction `reason`, `rev`, `at`)
 """
 from __future__ import annotations
-from azimuthd.core import paths
+from azimuthd.core.edge.ports import paths
 
 import argparse
 from contextlib import closing
@@ -24,13 +24,13 @@ import sys
 import time
 from typing import Any
 
-from azimuthd.core.atomic_config import write_json
-from azimuthd.core.files import atomic_write_text
-from azimuthd.core.memory_domain import Address
-from azimuthd.core.profile_storage import config_lock as historical_lock
-from azimuthd.core.config_guard import check_file, config_lock, require_service_user
-from azimuthd.core.write_provenance import audit_fields
-from . import profiles
+from azimuthd.tools.process.atomic_config import write_json
+from azimuthd.core.authority.grants.files import atomic_write_text
+from azimuthd.core.cognition.state.memory_domain import Address
+from azimuthd.core.cognition.state.profile_storage import config_lock as historical_lock
+from azimuthd.tools.process.config_guard import check_file, config_lock, require_service_user
+from azimuthd.core.authority.identity.write_provenance import audit_fields
+from azimuthd.plugins.preferences import profiles
 
 COLD_SCHEMA_VERSION = 1
 VALID_STATUSES = frozenset({'active', 'subsumed', 'retired_completed', 'revoked'})
@@ -109,6 +109,9 @@ def validate_cold(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_cold(pref_path: str | Path) -> dict[str, Any]:
+    from azimuthd.plugins.preferences import cognitive_backend
+    if (snapshot := cognitive_backend.read(pref_path)) is not None:
+        return validate_cold(snapshot[1])
     cpath = cold_path_for(pref_path)
     if not cpath.exists():
         return empty_ledger(0)
@@ -119,10 +122,19 @@ def load_cold(pref_path: str | Path) -> dict[str, Any]:
     return validate_cold(json.loads(raw))
 
 
-def update_cold(pref_path: str | Path, mutate) -> dict[str, Any]:
+def update_cold(pref_path: str | Path, mutate, *, legacy_candidates=False) -> dict[str, Any]:
     cpath = cold_path_for(pref_path)
     cpath.parent.mkdir(parents=True, exist_ok=True)
     with config_lock(cpath):
+        from azimuthd.plugins.preferences import cognitive_backend
+        if cognitive_backend.selected(pref_path):
+            if legacy_candidates:
+                raise ValueError('legacy candidates lack verified QA anchors')
+            def apply(hot, cold, rows):
+                mutate(cold)
+                cold['updated_at'] = time.time()
+                return validate_cold(cold)
+            return cognitive_backend.update(pref_path, apply, mode='cold')
         current = load_cold(pref_path) if cpath.exists() else empty_ledger(0)
         mutate(current)
         current['updated_at'] = time.time()
@@ -224,7 +236,7 @@ def record_candidates_in_cold(
             existing['updated_at'] = ts
             cards[rk] = existing
 
-    return update_cold(pref_path, _mutate)
+    return update_cold(pref_path, _mutate, legacy_candidates=True)
 
 
 def save_dreaming_backup(
@@ -270,12 +282,7 @@ def rollback_to_revision(
     if not candidates:
         raise ValueError(f'no dreaming backup found for revision {to_revision} in {backup_dir}')
     bundle = json.loads(candidates[0].read_text(encoding='utf-8'))
-    from azimuthd.core.plugin_registry import call
-
-    before, after = ProfileLedger(pref_path).restore(bundle, int(to_revision), cfg=cfg)
-    notify = call(cfg, "preference_notifications")
-    if notify is not None:
-        notify.committed_change(pref_path, before, after)
+    _, after = ProfileLedger(pref_path).restore(bundle, int(to_revision), cfg=cfg)
     return {
         'ok': True,
         'restored_from_revision': to_revision,
@@ -305,7 +312,7 @@ def _resolve_trace_hint(ref: str, core_db: Path = DEFAULT_CORE_DB) -> dict[str, 
         session_id = ''
         if core_db.is_file():
             try:
-                from azimuthd.core.task_queries import input_session_for_native_message
+                from azimuthd.core.runtime.sessions.store_queries import input_session_for_native_message
                 session_id = input_session_for_native_message(core_db, f'slack:%:{channel}:%', ts) or ''
             except sqlite3.Error:
                 pass
@@ -592,6 +599,40 @@ def _select_layer(hot, scope=None, layer=None, target=None):
     raise ValueError('choose a registered scope: global, tag:NAME or channel:ID (or --layer/--target)')
 
 
+def profile_summaries(before, after):
+    """Only project profile fields, never user records or rule bodies."""
+    result = {}
+    for key in sorted(before['profiles'].keys() | after['profiles'].keys()):
+        x, y = before['profiles'].get(key, {}), after['profiles'].get(key, {})
+        if x == y:
+            continue
+        details = []
+        for field, label in [('name', '名称'), ('tags', '标签'), ('aliases', '别名'),
+                             ('inherit_global', '继承全局'), ('inherit_outlet_tags', '继承出口标签'),
+                             ('isolated_context', '隔离上下文'), ('announce_tool_reuse', '提示工具复用')]:
+            if x.get(field) == y.get(field) or (
+                    field in ('tags', 'aliases') and not (x.get(field) or y.get(field))):
+                continue
+            vals = [('开启' if v else '关闭') if isinstance(v, bool) else
+                    '、'.join(v) if isinstance(v, list) and v else v or '无'
+                    for v in (x.get(field), y.get(field))]
+            if x and y:
+                details.append(f'{label}：{vals[0]} → {vals[1]}')
+            else:
+                details.append(label + '：' + (vals[1] if y else vals[0]))
+        result[key] = '；'.join(details) or '档案设置已调整'
+    return result
+
+
+def append_audit(path, row, *, raw=None):
+    """Caller holds the registry write lock, shared with CLI journal replay."""
+    log = Path(path).with_name('preference-changelog.jsonl')
+    if raw is None:
+        raw = log.read_text(encoding='utf-8') if log.exists() else ''
+    prefix = raw if not raw or raw.endswith('\n') else raw + '\n'
+    atomic_write_text(log, prefix + json.dumps(row, ensure_ascii=False) + '\n', mode=0o600)
+
+
 class ProfileLedger:
     def __init__(self, path):
         self.path = path.resolve()
@@ -601,13 +642,17 @@ class ProfileLedger:
         self.pending = self.path.with_name('preference-cli-journal.json')
 
     def _read(self):
+        from azimuthd.plugins.preferences import cognitive_backend
+        if (snapshot := cognitive_backend.read(self.path)) is not None:
+            hot, cold, rows = snapshot
+            return _validate(hot), validate_cold(cold), '', rows
         hot = _validate(_read(self.path))
         cold = load_cold(self.path) if self.cold_path.exists() else empty_ledger(hot['revision'])
         raw = self.log.read_text(encoding='utf-8') if self.log.exists() else ''
         rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
         return hot, cold, raw, rows
 
-    def _finish(self, packet, hot, raw, rows):
+    def _finish(self, packet, hot, raw, rows, *, cfg=None):
         revision = packet['hot']['revision']
         if hot['revision'] not in (revision - 1, revision):
             raise ValueError('pending preference edit conflicts with a later profile writer')
@@ -618,10 +663,16 @@ class ProfileLedger:
             write_json(self.path, packet['hot'])
         row = packet['audit']
         if row not in rows:
-            line = json.dumps(row, ensure_ascii=False)
-            prefix = raw if not raw or raw.endswith('\n') else raw + '\n'
-            atomic_write_text(self.log, prefix + line + '\n', mode=0o600)
+            append_audit(self.path, row, raw=raw)
+        # Journal replay can arrive after the hot file already advanced.
+        # Keep the journal until both the audit and the notification are durable.
+        from azimuthd.core.capabilities.plugins.plugin_registry import call
+        notifier = call(cfg, 'preference_notifications')
+        if notifier and notifier.enabled(self.path):
+            before = hot if hot['revision'] < revision else self._backup(revision - 1)[0]
+            notifier.enqueue_change(before, packet['hot'], audit=row, cold=packet['cold'])
         self.pending.unlink()
+        return notifier
 
     def _read_locked(self, *, recover=False):
         if recover:
@@ -638,7 +689,7 @@ class ProfileLedger:
 
     def read(self):
         with historical_lock(self.path), config_lock(self.path), config_lock(self.cold_path):
-            return self._read_locked()
+            return self._read_locked(recover=self.pending.exists())
 
     def _backup(self, revision):
         exact = self.backups / f'rev-{revision}.json'
@@ -663,7 +714,10 @@ class ProfileLedger:
                 if not 1 <= args.to < current:
                     raise ValueError('choose an earlier profile revision')
                 previous = self._backup(args.to)
+            guard = getattr(args, 'preference_guard', None)
             if previous and args.key is None:
+                if guard:
+                    guard(None, None)
                 hot, cold = previous
                 if any(hot[name] != old_hot[name] for name in ('team_id', 'owner_user_id')):
                     raise ValueError('legacy backup belongs to a different store')
@@ -682,6 +736,8 @@ class ProfileLedger:
                     if len(matches) != 1:
                         raise ValueError('entry missing or ambiguous; specify --scope')
                     layer, target = matches[0]
+                if guard:
+                    guard(layer, target)
                 address = Address(_scope(layer, target), args.key)
                 affected = [address]
                 blocks = profiles._target_blocks(hot, layer, target)
@@ -693,6 +749,8 @@ class ProfileLedger:
                     history.append({'revision': current, 'value': former[2] if former else None,
                                     'metadata': {k: v for k, v in card.items() if k != 'history'}})
                 meta = {**card, 'scope': layer, 'target': target, 'id': args.key, 'history': history}
+                for field in ('change_summary', 'evidence_summary'):
+                    meta.pop(field, None)
                 if args.action == 'set':
                     if args.value_json is not None:
                         raise ValueError('legacy preferences require --text')
@@ -753,18 +811,188 @@ class ProfileLedger:
             if previous:
                 row['to_revision'] = args.to
                 row['whole_store'] = args.key is None
-            self._commit(hot, cold, old_hot, old_cold, raw, rows, row)
-            return row
+            notifier = self._commit(hot, cold, old_hot, old_cold, raw, rows, row)
+        if notifier and notifier.enabled(self.path):
+            notifier.notify_pending()
+        return row
 
-    def _commit(self, hot, cold, old_hot, old_cold, raw, rows, row):
+    def _commit(self, hot, cold, old_hot, old_cold, raw, rows, row, *, cfg=None):
         self.backups.mkdir(mode=0o700, exist_ok=True)
         current = old_hot['revision']
         backup = self.backups / f'rev-{current:05d}-cli.json'
         if not backup.exists():
             write_json(backup, {'revision': current, 'hot': old_hot, 'cold': old_cold})
+        if row['action'] == 'rollback':
+            subject = '全部偏好' if row['whole_store'] else row['addresses'][0]['key']
+            row['change_summary'] = f"将{subject}恢复至 rev {row['to_revision']}"
+            row['profile_summaries'] = profile_summaries(old_hot, hot)
+        from azimuthd.plugins.preferences import cognitive_backend
+        if cognitive_backend.selected(self.path):
+            def apply(current, current_cold, journal):
+                if current != old_hot or current_cold != old_cold or journal != rows:
+                    raise ValueError('preferences revision changed')
+                current.clear()
+                current.update(hot)
+                current_cold.clear()
+                current_cold.update(cold)
+                journal.append(row)
+            cognitive_backend.update(self.path, apply, mode=row['action'])
+            from azimuthd.core.capabilities.plugins.plugin_registry import call
+            notifier = call(cfg, 'preference_notifications')
+            if notifier and notifier.enabled(self.path):
+                notifier.enqueue_change(old_hot, hot, audit=row, cold=cold)
+            return notifier
         packet = {'hot': hot, 'cold': cold, 'audit': row}
         write_json(self.pending, packet)
-        self._finish(packet, old_hot, raw, rows)
+        return self._finish(packet, old_hot, raw, rows, cfg=cfg)
+
+    def onboarding_batch(self, batch_id, owner, *, entry=None, expected_revision=None, cfg=None):
+        """Commit an owner-scoped calibration/rule batch, or undo its still-current addresses."""
+        origin = 'installer_onboarding'
+        reverting = entry is None
+        action = 'onboarding_rollback' if reverting else 'onboarding_apply'
+        with historical_lock(self.path), config_lock(self.path), config_lock(self.cold_path):
+            hot, cold, raw, rows = self._read_locked(recover=True)
+            current = hot['revision']
+            if owner != hot['owner_user_id']:
+                raise ValueError('onboarding owner does not match the local profile')
+            existing = [row for row in rows if row.get('origin') == origin and row.get('batch_id') == batch_id]
+            for row in reversed(existing):
+                if row.get('action') == action:
+                    return row
+            if reverting and not existing:
+                raise ValueError('onboarding batch not found')
+            if expected_revision is not None and current != expected_revision:
+                raise ValueError('preferences revision changed')
+            old_hot, old_cold = deepcopy(hot), deepcopy(cold)
+            users = hot.setdefault('users', {})
+            user = users.setdefault(owner, {})
+
+            def slots(value):
+                return ({('block', b['id']): b for b in value.get('blocks', [])}
+                        | {('field', k): v for k, v in value.items() if k != 'blocks'})
+
+            live = slots(user)
+            skipped = []
+            if reverting:
+                applied = existing[0]
+                previous, _ = self._backup(applied['previous_revision'])
+                prior = slots(previous.get('users', {}).get(owner, {}))
+                # Compare against the exact originally committed image, not the
+                # current revision or untrusted data in the manifest.
+                applied_rev = applied['revision']
+                backup = self.backups / f'rev-{applied_rev:05d}-cli.json'
+                if backup.is_file():
+                    applied_hot, _ = self._backup(applied_rev)
+                    after = slots(applied_hot.get('users', {}).get(owner, {}))
+                else:
+                    after = {(a['kind'], a['key']): a['applied'] for a in applied['changes']}
+                addresses = []
+                for a in applied['changes']:
+                    key = a['kind'], a['key']
+                    if live.get(key) != after.get(key):
+                        skipped.append(a['key'])
+                    else:
+                        addresses.append(key)
+                        if key in prior:
+                            live[key] = prior[key]
+                        else:
+                            live.pop(key, None)
+                # A later addition may still require the initialized envelope.
+                if any(kind == 'block' for kind, _ in live):
+                    existing_user = slots(user)
+                    for k in ('updated_at', 'calibration_version', 'audience_overlay'):
+                        key = 'field', k
+                        if key not in live and key in existing_user:
+                            # Keeping a later block needs the envelope, not the
+                            # onboarding audience switch which was just reverted.
+                            live[key] = {} if k == 'audience_overlay' else existing_user[key]
+            else:
+                updates = slots(entry)
+                addresses = [key for key, val in updates.items() if live.get(key) != val]
+                live.update(updates)
+            fields = {key: val for (kind, key), val in live.items() if kind == 'field'}
+            blocks = [val for (kind, _), val in live.items() if kind == 'block']
+            if blocks or 'calibration_version' in fields:
+                fields['blocks'] = blocks
+            if fields:
+                users[owner] = fields
+            else:
+                users.pop(owner, None)
+            if not users:
+                hot.pop('users', None)
+            hot['revision'] = cold['hot_revision'] = current + 1
+            _validate(hot)
+            validate_cold(cold)
+            row = {'action': action, 'origin': origin, 'batch_id': batch_id,
+                   'actor': owner, 'source': 'immediate', 'previous_revision': current,
+                   'revision': current + 1, 'skipped': skipped,
+                   'addresses': [{'scope': f'user:{owner}', 'key': k} for _, k in addresses],
+                   'changes': [{'kind': kind, 'key': k, 'applied': live.get((kind, k))}
+                               for kind, k in addresses] if not reverting else []}
+            if not reverting:
+                row['expected_projection'] = {'blocks': entry['blocks'],
+                                              'audience_overlay': entry.get('audience_overlay')}
+            self._commit(hot, cold, old_hot, old_cold, raw, rows, row, cfg=cfg)
+        return row
+
+    def apply_projections(self, updates, provenance, *, expected_revision):
+        """Atomically replace projection metadata on existing global/tag/channel rules.
+
+        Updates maps canonical `rule_key(scope, target, id)` strings to complete
+        projection objects. An empty object clears the rule's projection. A
+        stale expected revision rejects the whole batch; no-op batches return
+        None. Restore the backup revision or submit inverse projections to undo.
+        """
+        if type(expected_revision) is not int or not isinstance(updates, dict):
+            raise ValueError('expected a revision and a rule-key to projection mapping')
+        updates = deepcopy(updates)
+        with historical_lock(self.path), config_lock(self.path), config_lock(self.cold_path):
+            if self.cold_path.exists():
+                check_file(self.cold_path, require_service_user(self.path.parent))
+            hot, cold, raw, rows = self._read_locked(recover=True)
+            current = hot['revision']
+            if current != expected_revision:
+                raise ValueError(f'profile revision changed: expected {expected_revision}, found {current}')
+            old_hot, old_cold = deepcopy(hot), deepcopy(cold)
+            active = {rule_key(layer, target, block['id']): (layer, target, block)
+                      for layer, target, blocks in _entries(hot) for block in blocks}
+            affected = []
+            for key, fields in updates.items():
+                if not isinstance(fields, dict) or fields.keys() - profiles.PROJECTION_FIELDS:
+                    raise ValueError('expected projection fields only')
+                card = cold['cards'].get(key)
+                if key not in active or (card and card['status'] != 'active'):
+                    raise ValueError(f'not an active preference: {key}')
+                layer, target, block = active[key]
+                meta = card or {}
+                if fields == profiles.projection_fields(block) and (
+                        card is None or fields == profiles.projection_fields(card)):
+                    continue
+                history = [*meta.get('history', []), {
+                    'revision': current, 'value': deepcopy(block),
+                    'metadata': {k: v for k, v in meta.items() if k != 'history'},
+                }]
+                for field in profiles.PROJECTION_FIELDS:
+                    block.pop(field, None)
+                block.update(fields)
+                cold['cards'][key] = {
+                    **{k: v for k, v in meta.items() if k not in profiles.PROJECTION_FIELDS},
+                    **provenance, 'scope': layer, 'target': target, 'id': block['id'],
+                    'status': 'active', 'updated_by': provenance['actor'], 'history': history,
+                    **fields,
+                }
+                affected.append(Address(_scope(layer, target), block['id']))
+            if not affected:
+                return None
+            hot['revision'] = cold['hot_revision'] = current + 1
+            cold['updated_at'] = provenance['updated_at']
+            _validate(hot)
+            validate_cold(cold)
+            row = {**provenance, 'action': 'project_batch', 'revision': current + 1,
+                   'addresses': [asdict(a) for a in affected]}
+            self._commit(hot, cold, old_hot, old_cold, raw, rows, row)
+            return row
 
     def restore(self, bundle, revision, *, cfg=None):
         """Use the same journal for a whole-ledger Dreaming rollback."""
@@ -783,8 +1011,10 @@ class ProfileLedger:
             cold['updated_at'] = row['updated_at']
             _validate(hot)
             validate_cold(cold)
-            self._commit(hot, cold, old_hot, old_cold, raw, rows, row)
-            return old_hot, hot
+            notifier = self._commit(hot, cold, old_hot, old_cold, raw, rows, row, cfg=cfg)
+        if notifier and notifier.enabled(self.path):
+            notifier.notify_pending()
+        return old_hot, hot
 
     def recover_locked(self):
         """Finish a pending pair before an ordinary hot write advances revision."""

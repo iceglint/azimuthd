@@ -28,7 +28,9 @@ DEFAULT_API = "http://127.0.0.1:18184"
 
 def trusted_api_base():
     # The host owns this environment setting; per-call options cannot move a lease.
-    return (os.environ.get("CORTEX_API_URL") or DEFAULT_API).rstrip("/")
+    return (os.environ.get("AZIMUTH_TASK_API_URL")
+            or os.environ.get("AZIMUTH_API_URL", os.environ.get("CORTEX_API_URL"))
+            or DEFAULT_API).rstrip("/")
 
 
 def configuration(args):
@@ -40,7 +42,7 @@ def configuration(args):
     values = {key: getattr(args, key, None)
               or os.environ.get("AZIMUTHD_REVIEW_" + key.upper()) or config.get(key) for key in FIELDS}
     values["api_url"] = values["api_url"] or trusted_api_base()
-    data = os.environ.get("CORTEX_DATA_DIR")
+    data = os.environ.get("AZIMUTH_DATA_DIR", os.environ.get("CORTEX_DATA_DIR"))
     base = Path(data) if data else args.workspace / ".cortex"
     values["db"] = Path(values["db"] or base / "plugins/independent-review/state.sqlite3").expanduser().resolve()
     return values
@@ -170,7 +172,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def post(url, token, payload):
     req = Request(url, data=payload, method="POST", headers={"Content-Type": "application/json"})
-    req.add_unredirected_header("X-Cortex-Task", token)
+    req.add_unredirected_header("X-Azimuth-Task", token)
     with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=30) as response:
         data = json.load(response)
         if (response.status != 202 or not isinstance(data, dict)
@@ -182,15 +184,15 @@ def post(url, token, payload):
 def submit(args, cfg, origin, sender, body):
     base = cfg["api_url"].rstrip("/")
     if base != trusted_api_base():
-        raise ValueError("live API base must match the host CORTEX_API_URL (or its loopback default)")
-    token = os.environ.get("CORTEX_TASK_TOKEN")
+        raise ValueError("live API base must match the host-configured Task API base")
+    token = os.environ.get("AZIMUTH_TASK_TOKEN", os.environ.get("CORTEX_TASK_TOKEN"))
     if not token:
-        raise ValueError("set CORTEX_TASK_TOKEN to the current task lease before sending")
+        raise ValueError("set AZIMUTH_TASK_TOKEN to the current task lease before sending")
     api = urlsplit(base)
     if (api.scheme not in {"http", "https"} or not api.hostname or api.username is not None
             or api.query or api.fragment):
         raise ValueError("expected an HTTP(S) API base URL with no credentials, query or fragment")
-    url = base + "/cortex/v1/send"
+    url = base + "/v1/send"
     payload = json.dumps(body, ensure_ascii=False, sort_keys=True).encode()
     # Only keep enough information to verify that an explicit pending retry
     # uses the same destination, sender and payload. Never store the task lease.
@@ -255,7 +257,7 @@ def parser():
     common.add_argument("--config", help="optional local JSON settings file")
     common.add_argument("--workspace", type=Path, default=Path.cwd(), help="root for code slices and local state")
     common.add_argument("--db", help="override the local ledger path")
-    common.add_argument("--session", help="current session (defaults to CORTEX_SESSION_ID)")
+    common.add_argument("--session", help="current session (defaults to AZIMUTH_SESSION_ID)")
     common.add_argument("--stage", choices=tuple(STAGES))
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest="action", required=True)
@@ -295,7 +297,7 @@ def main():
     try:
         os.umask(0o077)
         cfg = configuration(args)
-        active = os.environ.get("CORTEX_SESSION_ID")
+        active = os.environ.get("AZIMUTH_SESSION_ID", os.environ.get("CORTEX_SESSION_ID"))
         sender = args.session or active
         if (args.action != "status" and not args.dry_run and active and args.session
                 and args.session != active):
@@ -303,15 +305,15 @@ def main():
         origin = getattr(args, "origin_session", None) or sender
         if args.action == "status":
             if not origin:
-                raise ValueError("set --origin-session, --session or CORTEX_SESSION_ID")
+                raise ValueError("set --origin-session, --session or AZIMUTH_SESSION_ID")
             result = {"origin_session": origin, "records": status(cfg["db"], origin, args.stage)}
         else:
             args.stage = args.stage or "pre-commit"
             if args.dry_run:
                 origin = origin or "example-origin"
             elif not sender or not origin or (args.action == "reply-back" and not args.origin_session):
-                raise ValueError("set --session or CORTEX_SESSION_ID, and supply --origin-session for reply-back")
-            if not args.dry_run and os.environ.get("CORTEX_PLUGIN_WORKSPACE"):
+                raise ValueError("set --session or AZIMUTH_SESSION_ID, and supply --origin-session for reply-back")
+            if not args.dry_run and os.environ.get("AZIMUTH_PLUGIN_WORKSPACE"):
                 raise ValueError("sending requires an authorized current task, not a plugin workspace")
             if args.action == "reply-back" and origin == sender:
                 raise ValueError("reply-back must be run by the separate reviewer, not the originating session")

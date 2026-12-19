@@ -23,8 +23,8 @@ DURATIONS = (4200, 4800, 4600, 6400)  # Reading time, not measured execution tim
 
 
 def db_and_routes(config_path):
-    from cortex.onboarding import _read, runtime_paths
-    from cortex.store import Store
+    from azimuthd.core.host.lifecycle.onboarding import _read, runtime_paths
+    from azimuthd.core.host.composition.ledger import Store
 
     config = _read(config_path)
     data, routes, _ = runtime_paths(config_path, config)
@@ -33,9 +33,9 @@ def db_and_routes(config_path):
 
 
 def enqueue(store, config, routes):
-    from cortex.adapters.mock_cli import bind
-    from cortex.contracts import Part
-    from cortex.routes import RouteTable
+    from azimuthd.surfaces.mock_cli import bind
+    from azimuthd.core.edge.ports.contracts import Part
+    from azimuthd.core.host.composition.route_bindings import RouteTable
 
     session = bind(store, RouteTable(routes, store=store, root=config), config, "mock")
     item_id = store.ingest(session.session_id, "custody-demo", (Part("text", text=REQUEST),),
@@ -48,10 +48,10 @@ def enqueue(store, config, routes):
 
 
 async def resume(store, config, session_id, item_id):
-    from cortex.adapters.mock_cli import MockHarness
-    from cortex.contracts import Part
-    from cortex.egress import Egress
-    from cortex.prompts import build_plan_sync
+    from azimuthd.surfaces.mock_cli import MockHarness
+    from azimuthd.core.edge.ports.contracts import Part
+    from azimuthd.core.custody.outbox import Egress
+    from azimuthd.core.cognition.projection.prompts import build_plan_sync
 
     saved = store.db.execute("SELECT state FROM inbox WHERE item_id=?", (item_id,)).fetchone()
     assert saved["state"] == "queued"
@@ -82,8 +82,8 @@ async def resume(store, config, session_id, item_id):
 
 
 async def deliver(store, delivery_id):
-    from cortex.adapters.mock_cli import TerminalProvider
-    from cortex.egress import Delivery
+    from azimuthd.surfaces.mock_cli import TerminalProvider
+    from azimuthd.core.custody.outbox import Delivery
 
     assert store.delivery(delivery_id)["state"] == "pending"
     stream = io.StringIO()
@@ -114,7 +114,7 @@ def child(config_path, stage, values):
 def run(root):
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
     data = root / "demo"
-    subprocess.run([sys.executable, "-m", "cortex.cli", "init", "--data-dir", str(data)],
+    subprocess.run([sys.executable, "-m", "azimuthd.core.host.lifecycle.cli", "init", "--data-dir", str(data)],
                    cwd=root, env=env, check=True, stdout=subprocess.PIPE, text=True)
 
     def invoke(stage, *values):

@@ -5,7 +5,9 @@ import { constants, existsSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 const exec = promisify(execFile)
-export const azimuthEnv = (key) => process.env['AZIMUTH_' + key] ?? process.env['CORTEX_' + key]
+export const azimuthEnv = (key) => process.env['AZIMUTH_' + key] ??
+  (key === 'TASK_TOKEN' ? undefined : process.env['CORTEX_' + key])
+export const hostToolsAvailable = () => (process.env.AZIMUTH_HOST_OPS ?? '1') === '1'
 
 // Retry only a route miss from a pre-0.8 server, never scope denial,
 // network ambiguity or an application-generated 404.
@@ -105,7 +107,7 @@ export function origin(value) {
 }
 export function base(config) {
   return origin(
-    config.apiUrl ?? azimuthEnv('API_URL') ?? 'http://127.0.0.1:18184',
+    process.env.AZIMUTH_TASK_API_URL ?? config.apiUrl ?? azimuthEnv('API_URL') ?? 'http://127.0.0.1:18184',
   )
 }
 export async function request(
@@ -205,9 +207,9 @@ export async function status(config, args, signal) {
     doctor: diagnosis,
     updates,
     next: !ctl
-      ? 'Use cortex_setup for the installation plan.'
+      ? 'Use azimuth_setup for the installation plan.'
       : !cfg
-        ? 'Run cortex_setup with a target dataDir.'
+        ? 'Run azimuth_setup with a target dataDir.'
         : !diagnosis.ok
           ? 'Inspect azimuthctl doctor for this config.'
           : !valid

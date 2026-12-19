@@ -1,4 +1,4 @@
-import { azimuthEnv } from './runtime.js'
+import { hostToolsAvailable } from './runtime.js'
 import { randomUUID } from 'node:crypto'
 import { origin, status } from './runtime.js'
 import { setup } from './setup.js'
@@ -8,7 +8,7 @@ import { mountSurface, surfaceTools, surfaceInstructions } from './surface-tools
 
 export const inject = ['tools', 'systemPrompt', 'sandboxPolicy']
 const instructions =
-  'For Azimuthd installation, Slack/QQ onboarding, diagnosis, Dreaming or control-plane requests, use cortex_status to inspect, cortex_setup to preview setup, and cortex_control for supported operations. Apply setup only for an explicit destination approved by the user. Publish events only when requested. Report tool results, not assumed success.'
+  'For Azimuthd installation, Slack/QQ onboarding, diagnosis, Dreaming or control-plane requests, use azimuth_status to inspect, azimuth_setup to preview setup, and azimuth_control for supported operations. Apply setup only for an explicit destination approved by the user. Publish events only when requested. Report tool results, not assumed success.'
 const string = { type: 'string' },
   bool = { type: 'boolean' },
   list = (items) => ({ type: 'array', items })
@@ -20,13 +20,13 @@ const object = (properties, required = []) => ({
 })
 const definitions = [
   [
-    'cortex_status',
+    'azimuth_status',
     'Check Azimuthd CLI, API, configuration and current session.',
     object({}),
     status,
   ],
   [
-    'cortex_setup',
+    'azimuth_setup',
     'Preview local Azimuthd onboarding. apply=true initializes an explicit new or empty dataDir and runs doctor.',
     object({
       dataDir: string,
@@ -39,7 +39,7 @@ const definitions = [
     setup,
   ],
   [
-    'cortex_control',
+    'azimuth_control',
     'Inspect Azimuthd packs (optional id), Dreaming jobs (id for plan), plugins or event subscriptions, or publish a requested event.',
     object(
       {
@@ -127,12 +127,6 @@ export function apply(ctx, config = {}) {
       apiUrl: string,
       enableTurnCritic: bool,
       pluginsDir: string,
-      pluginPolicy: string,
-      controllerId: string,
-      accessTier: {
-        type: 'string',
-        enum: ['public', 'semi_public', 'private'],
-      },
       dreamConfig: string,
       autoUpdate: bool,
       autoUpdateIntervalHours: { type: 'number' },
@@ -144,20 +138,13 @@ export function apply(ctx, config = {}) {
       surfaceName: string,
       surfaceTokenFile: string,
       injectContext: bool,
+      legacyToolAliases: bool,
     }),
     'configuration',
   )
   validateUpdate(config)
   if (config.apiUrl !== undefined) origin(config.apiUrl)
-  if (
-    (config.accessTier && config.accessTier !== 'private') ||
-    azimuthEnv('PUBLIC_SESSION') === '1' ||
-    azimuthEnv('SEMI_PUBLIC_SESSION') === '1' ||
-    azimuthEnv('BRIDGE_SESSION') === '1' ||
-    azimuthEnv('BRIDGED_SESSION') === '1' ||
-    azimuthEnv('PLUGIN_WORKSPACE')
-  )
-    return
+  if (!hostToolsAvailable()) return
   let surface
   if (config.attachSurface) ctx.inject(['sessions', 'sessionQuery', 'systemPrompt'], (scope) => {
     surface = mountSurface(scope, config)
@@ -182,7 +169,11 @@ export function apply(ctx, config = {}) {
       interpolate: false,
     }),
   )
-  for (const [name, description, parameters, impl] of [...definitions, ...(config.attachSurface ? surfaceTools(() => surface, object, string, bool, list) : [])])
+  const active = [...definitions, ...(config.attachSurface ? surfaceTools(() => surface, object, string, bool, list) : [])]
+  const legacy = config.legacyToolAliases === true
+    ? active.map(([name, ...rest]) => [name.replace(/^azimuth_/, 'cortex_'), ...rest])
+    : []
+  for (const [name, description, parameters, impl] of [...active, ...legacy])
     ctx.effect(() =>
       ctx.tools.register({
         name,

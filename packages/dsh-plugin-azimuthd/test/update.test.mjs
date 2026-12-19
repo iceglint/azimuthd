@@ -53,13 +53,13 @@ test('read-only tool uses one cached npm request, combines PyPI and reports vers
       npm++
       res.end(JSON.stringify({ versions: { '0.3.0': {}, '0.4.0-rc.1': {} } }))
     } else if (req.url === '/v1/update') {
-      assert.equal(req.headers['x-cortex-task'], 'test-lease')
+      assert.equal(req.headers['x-azimuth-task'], 'test-lease')
       res.end(JSON.stringify({ current: '0.2.0', latest_pypi: '0.3.0' }))
     } else {
       res.writeHead(404).end()
     }
   })
-  process.env.CORTEX_TASK_TOKEN = 'test-lease'
+  process.env.AZIMUTH_TASK_TOKEN = 'test-lease'
   const cfg = { npmRegistryUrl, apiUrl: npmRegistryUrl }
   const reply = await control(cfg, { action: 'update_status' })
   assert.equal(reply.result.pluginVersion, pluginVersion)
@@ -119,7 +119,9 @@ test('profile lock, install verification, failed-version quarantine and desktop/
   process.env.CORTEX_SESSION_ID = 'managed'
   assert.equal((await autoUpdate(cfg)).status, 'disabled')
   delete process.env.CORTEX_SESSION_ID
-  assert.equal((await autoUpdate({ ...cfg, accessTier: 'semi_public' })).status, 'disabled')
+  process.env.AZIMUTH_HOST_OPS = '0'
+  assert.equal((await autoUpdate(cfg)).status, 'disabled')
+  delete process.env.AZIMUTH_HOST_OPS
   versions = { '0.2.3': {} }
   await rm(join(dir, '.azimuthd-npm-update.json'))
   assert.equal((await autoUpdate(cfg)).status, 'failed')

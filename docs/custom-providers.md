@@ -38,7 +38,7 @@ a process environment value overrides `base_url`. Set `direct_no_proxy`
 only if this endpoint should bypass an ambient HTTP proxy.
 
 For hosts with several workers or existing persisted sessions, set
-`CORTEX_CUSTOM_PROVIDERS_FILE` consistently for Core and all workers to an
+`AZIMUTH_CUSTOM_PROVIDERS_FILE` consistently for Core and all workers to an
 absolute path to a private JSON file containing just the provider map
 (the value of `custom_providers`, not the outer config). The endpoint name
 must match the existing provider if you want to retain native route bindings.
@@ -47,7 +47,7 @@ If the environment variable is unset, Azimuthd looks for
 `custom-providers.json` in its standard configuration directory. Entries
 in `config.json` override entries of the same name in the registry.
 For opt-in pool-only fallback chains and isolated credential cooldowns, see
-[isolated fallback for custom providers](cortex/custom-provider-fallback.md).
+[isolated fallback for custom providers](custom-provider-fallback.md).
 
 ### Relay transport
 

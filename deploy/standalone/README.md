@@ -31,8 +31,8 @@ using an authenticated backend.
 
 ## Paths and optional integrations
 
-- Core config: pass a path explicitly, or set `CORTEX_CONFIG`. For state, set
-  `CORTEX_DATA_DIR`; otherwise an existing `/srv/cortex` is used, then the
+- Core config: pass a path explicitly, or set `AZIMUTH_CONFIG`. For state, set
+  `AZIMUTH_DATA_DIR`; otherwise an existing `/srv/cortex` is used, then the
   XDG state directory. A user-level config lives in the XDG config directory.
 - Harness binaries are resolved from explicit configuration, the corresponding
   `CORTEX_CODEX_EXECUTABLE`, `CORTEX_AGY_EXECUTABLE` or `CORTEX_DSH_EXECUTABLE`,
@@ -89,7 +89,7 @@ the renderer code, not the Node dependencies, Chromium or the Emoji font.
 ```sh
 pip install 'azimuthd[rendering]'
 azimuthctl init --data-dir ./demo
-export CORTEX_DATA_DIR="$PWD/demo"
+export AZIMUTH_DATA_DIR="$PWD/demo"
 azimuthctl render setup
 azimuthctl render status --json
 azimuthctl serve
@@ -105,7 +105,7 @@ font family names with `RENDER_SERVICE_SANS_FONT`, `RENDER_SERVICE_CJK_FONT`
 or `RENDER_SERVICE_MONO_FONT`. Setup downloads the [pinned Noto Emoji
 COLRv1 font](https://github.com/googlefonts/noto-emoji/tree/v2.051/fonts) and
 verifies the bytes. The font is under the SIL Open Font License 1.1;
-the [license](../../src/azimuthd/core/rendering/service_assets/Noto-Emoji-OFL.txt)
+the [license](../../src/azimuthd/core/capabilities/media/rendering/service_assets/Noto-Emoji-OFL.txt)
 ships alongside the renderer. The service uses local or embedded fonts and
 scripts; Mermaid rendering does not fetch scripts from the network.
 

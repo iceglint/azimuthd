@@ -4,6 +4,10 @@
 !README.md
 !src/
 !src/**
+!scripts/
+!scripts/hatch_public_members.py
+!scripts/package_members.py
+!scripts/public-members.txt
 !deploy/
 !deploy/standalone/
 !deploy/standalone/container-start

@@ -10,8 +10,7 @@ From the trusted Azimuthd source tree (requires Python 3.11+ with SQLite FTS5):
 plugins="$PWD/examples/plugins"
 export PATH="$plugins/reading-reuse:$PATH"
 workspace="$(mktemp -d)"
-azimuthctl plugins sync --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
-azimuthctl plugins verify --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
+azimuthctl plugins list --plugins-dir "$plugins" --json
 cd "$workspace"
 printf '# Field notes\n\nVersion one.\n' > paper.md
 azimuth-reading-reuse remember --file paper.md --scope Introduction --notes 'Compares two baselines'
@@ -37,7 +36,7 @@ Use `--link` (repeatable) for related references. Use `--note-path` to associate
 an existing UTF-8 note, and `show ID --read-note` to open it explicitly.
 
 The catalog path is, in order, `--db`, `AZIMUTHD_READING_REUSE_DB`,
-`$CORTEX_DATA_DIR/plugins/reading-reuse/catalog.sqlite3`, or
+`$AZIMUTH_DATA_DIR/plugins/reading-reuse/catalog.sqlite3`, or
 `<workspace>/.cortex/reading-reuse.sqlite3`. Relative overrides resolve within
 the workspace; absolute overrides and the data directory are host choices.
 Run in the workspace root or pass `--workspace`. Source and note paths must

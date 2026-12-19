@@ -26,11 +26,9 @@ async function sandbox(t) {
     'PATH',
     'CORTEX_API_URL',
     'CORTEX_CONFIG',
-    'CORTEX_TASK_TOKEN',
+    'AZIMUTH_TASK_TOKEN',
     'CORTEX_SERVICE_TOKEN',
-    'CORTEX_PUBLIC_SESSION',
-    'CORTEX_SEMI_PUBLIC_SESSION',
-    'CORTEX_PLUGIN_WORKSPACE',
+    "AZIMUTH_TASK_API_URL", "AZIMUTH_HOST_OPS",
     'CORTEX_SESSION_ID',
     'AZIMUTHD_NO_UPDATE_CHECK',
   ]) {
@@ -124,7 +122,7 @@ else if(a[0]==='init'){
 
 test('HTTP event identity, rejection and ambiguous writes never fall back to local DB', async (t) => {
   await sandbox(t)
-  process.env.CORTEX_TASK_TOKEN = 'test-task'
+  process.env.AZIMUTH_TASK_TOKEN = 'test-task'
   process.env.CORTEX_SERVICE_TOKEN = 'test-service'
   const calls = []
   const server = createServer(async (req, res) => {
@@ -167,8 +165,8 @@ test('HTTP event identity, rejection and ambiguous writes never fall back to loc
     403,
   )
   assert.equal(calls.length, 3)
-  assert.equal(calls[0][2]['x-cortex-task'], 'test-task')
-  assert.equal(calls[1][2]['x-cortex-service'], 'test-service')
+  assert.equal(calls[0][2]['x-azimuth-task'], 'test-task')
+  assert.equal(calls[1][2]['x-azimuth-service'], 'test-service')
 })
 
 test('subscription read can resolve a lease through the CLI against the same API', async (t) => {
@@ -196,6 +194,26 @@ test('subscription read can resolve a lease through the CLI against the same API
   )
 })
 
+test('managed catalog follows the current lease, including revocation', async (t) => {
+  await sandbox(t)
+  const catalog = { notes: [{ name: 'read' }] }
+  const server = createServer((req, res) => {
+    assert.equal(req.url, '/v1/grant')
+    const ok = req.headers['x-azimuth-task'] === 'active'
+    res.writeHead(ok ? 200 : 403, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(ok ? { plugin_catalog: catalog } : {}))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  process.env.AZIMUTH_TASK_API_URL = 'http://127.0.0.1:' + server.address().port
+  const query = () => control({}, { action: 'plugins_list' }, signal)
+  process.env.AZIMUTH_TASK_TOKEN = 'active'
+  assert.deepEqual((await query()).result, catalog)
+  process.env.AZIMUTH_TASK_TOKEN = 'revoked'
+  assert.deepEqual(await query(), { ok: false, transport: 'http', status: 403 })
+})
+
 test('CLI-only catalogs and Dreaming preserve argv and decode JSON', async (t) => {
   const dir = await sandbox(t)
   await writeFile(
@@ -207,8 +225,6 @@ test('CLI-only catalogs and Dreaming preserve argv and decode JSON', async (t) =
   )
   const cfg = {
     pluginsDir: dir,
-    controllerId: 'test',
-    accessTier: 'public',
     dreamConfig: join(dir, 'dreaming.json'),
   }
   for (const [args, argv] of [
@@ -232,10 +248,6 @@ test('CLI-only catalogs and Dreaming preserve argv and decode JSON', async (t) =
         'list',
         '--plugins-dir',
         dir,
-        '--controller-id',
-        'test',
-        '--access-tier',
-        'public',
       ],
     ],
   ])
@@ -244,39 +256,16 @@ test('CLI-only catalogs and Dreaming preserve argv and decode JSON', async (t) =
       '--json',
     ])
 
-  // Falls back to host config.json plugin_policy when pluginPolicy is omitted.
-  const policyPath = join(dir, 'plugin-policy.json')
-  await writeFile(
-    process.env.CORTEX_CONFIG,
-    JSON.stringify({ plugins_dir: dir, plugin_policy: policyPath }),
-  )
-  assert.deepEqual(
-    (await control({}, { action: 'plugins_list' }, signal)).result,
-    [
-      'plugins',
-      'list',
-      '--plugins-dir',
-      dir,
-      '--controller-id',
-      'dsh',
-      '--access-tier',
-      'private',
-      '--policy',
-      policyPath,
-      '--json',
-    ],
-  )
+  await writeFile(process.env.CORTEX_CONFIG, JSON.stringify({ plugins_dir: dir }))
+  assert.deepEqual((await control({}, { action: "plugins_list" }, signal)).result,
+    ["plugins", "list", "--plugins-dir", dir, "--json"])
 })
 
-test('apply refuses to register host tools or prompt sections in non-private sessions', async (t) => {
+test('apply refuses to register host tools or prompt sections without host operations', async (t) => {
   await sandbox(t)
   const { Context } = await import(host.resolve('@deepseek-ai/cordis'))
   for (const [label, cfg, env] of [
-    ['accessTier=public', { accessTier: 'public' }, {}],
-    ['accessTier=semi_public', { accessTier: 'semi_public' }, {}],
-    ['CORTEX_PUBLIC_SESSION=1', {}, { CORTEX_PUBLIC_SESSION: '1' }],
-    ['CORTEX_SEMI_PUBLIC_SESSION=1', {}, { CORTEX_SEMI_PUBLIC_SESSION: '1' }],
-    ['CORTEX_PLUGIN_WORKSPACE', {}, { CORTEX_PLUGIN_WORKSPACE: '/tmp/work' }],
+    ["no host operations", {}, { AZIMUTH_HOST_OPS: "0" }],
   ]) {
     for (const [k, v] of Object.entries(env)) process.env[k] = v
     const ctx = new Context(),
@@ -352,13 +341,21 @@ test('real Cordis registration, argument validation, optional critic and disposa
     })
     await ctx.serial('agent/turn-stopping', { agent, turn, signal })
   }
+  // Opt-in aliases use the same validation and handlers; default is canonical only.
+  const legacyFiber = ctx.plugin({ inject, apply }, { legacyToolAliases: true })
+  await legacyFiber
+  assert.deepEqual([...tools.keys()].sort(), [
+    'azimuth_control', 'azimuth_setup', 'azimuth_status', 'cortex_control', 'cortex_setup', 'cortex_status',
+  ])
+  await assert.rejects(tools.get('cortex_setup').execute({ apply: 'yes' }, { signal }), /Invalid/)
+  await legacyFiber.dispose()
   for (const enabled of [false, true]) {
     const fiber = ctx.plugin({ inject, apply }, { enableTurnCritic: enabled })
     await fiber
-    assert.equal(tools.size, 3)
+    assert.deepEqual([...tools.keys()].sort(), ['azimuth_control', 'azimuth_setup', 'azimuth_status'])
     assert.equal(sections.size, 1)
     await assert.rejects(
-      tools.get('cortex_setup').execute({ apply: 'yes' }, { signal }),
+      tools.get('azimuth_setup').execute({ apply: 'yes' }, { signal }),
       /Invalid/,
     )
     await stop(1)
@@ -371,4 +368,22 @@ test('real Cordis registration, argument validation, optional critic and disposa
     assert.equal(agent.messages.length, enabled ? 1 : 0)
   }
   await ctx.fiber.dispose()
+})
+
+test('Surface publishes nine canonical names and only opts legacy names in explicitly', async (t) => {
+  await sandbox(t)
+  for (const enabled of [false, true]) {
+    const registry = new Map()
+    const ctx = {
+      inject() {},
+      systemPrompt: { section() {} },
+      tools: { register(tool) { registry.set(tool.name, tool) } },
+      effect(fn) { fn() },
+    }
+    apply(ctx, { attachSurface: true, legacyToolAliases: enabled })
+    const names = ['attach', 'control', 'detach', 'history', 'preferences', 'send', 'setup', 'status', 'watch']
+    assert.deepEqual([...registry.keys()].sort(),
+      names.map((name) => 'azimuth_' + name)
+        .concat(enabled ? names.map((name) => 'cortex_' + name) : []))
+  }
 })

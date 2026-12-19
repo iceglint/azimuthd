@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from azimuthd.core.task_queries import task_in_progress
+from azimuthd.core.runtime.sessions.store_queries import task_in_progress
 
 
 def day(now):

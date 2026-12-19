@@ -8,7 +8,7 @@ Lagrange）。Azimuthd 不安装或操作 QQ 客户端。同一账号和路由�
 - **内置本地 Gateway（新装推荐）**：运行
   `azimuth-qq-gateway --config ./qq-state/config.json`。它连接桥的正向 WebSocket，
   用本地 SQLite 保存消息和 ACK 位置，并通过 OneBot 标准 HTTP 动作发送消息、取回媒体。
-- **已有外接 Gateway**：保持 `providers.qq.base_url`（或 `CORTEX_QQ_GATEWAY_URL`）、
+- **已有外接 Gateway**：保持 `providers.qq.base_url`（或 `AZIMUTH_QQ_GATEWAY_URL`）、
   独立 QQ 监听进程及现有凭据不变，不启动内置 Gateway。不要为同一账号、路由同时运行两套监听。
 
 全新安装优先走[托管上手路径](quickstart.md#3-add-a-real-im-adapter)：把 QQ 账号、群号和
@@ -50,8 +50,8 @@ OneBot 地址传给 `azimuthctl init`，再运行 `doctor` 与 `up`，无需手�
       "base_url": "http://127.0.0.1:9088",
       "bot_user_id": "100000001",
       "owner_user_id": "100000002",
-      "factory": "cortex_qq.provider:create_provider",
-      "binding_factory": "cortex_qq.bindings:create_bindings",
+      "factory": "azimuthd.surfaces.qq.product.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.qq.product.bindings:create_bindings",
       "onebot_token_file": "onebot.token",
       "local_gateway": {
         "onebot_http_url": "http://127.0.0.1:3000",
@@ -194,7 +194,7 @@ allow_member_calibration: true 才开放。问答和确认卡在发送它们的�
 
 ### 回复呈现与回合状态贴表情
 
-普通回复直接发文本；结构化 Markdown 在配置并连通可选渲染器（默认回环端口 `18187`，可用 `renderer_port`、`CORTEX_RENDER_PORT` 或 `azimuthctl render serve --port PORT` 覆盖）时渲染发送，不可达时降级为原始可读文本。
+普通回复直接发文本；结构化 Markdown 在配置并连通可选渲染器（默认回环端口 `18187`，可用 `renderer_port`、`AZIMUTH_RENDER_PORT` 或 `azimuthctl render serve --port PORT` 覆盖）时渲染发送，不可达时降级为原始可读文本。
 
 v3 QQ 路由在私域、公开群默认启用状态贴表情：👀（已接单）、🛠（工具活动）、⏳（原生后台运行中）、✅（确认完成），终端回合超时另附简短文本提示。对单个群设置 `"status_reactions": false` 可关闭内置序列；已指定自定义工作/完成表情的路由维持原配置，除非显式启用。内置网关使用 OneBot 的 `set_msg_emoji_like` 扩展，只对已配置会话写入，不写仅归档群；协议端不支持该扩展时正常回复不受影响。
 

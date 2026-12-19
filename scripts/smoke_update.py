@@ -44,10 +44,10 @@ with open(path / 'calls.log', 'a') as f:
 
 IM = """import asyncio, json, sys
 from pathlib import Path
-from cortex.contracts import Session,Target
-from cortex.store import Store
-from cortex_slack.ingress import SlackIngress
-from cortex.routes import StoredBindings
+from azimuthd.core.edge.ports.contracts import Session,Target
+from azimuthd.core.host.composition.ledger import Store
+from azimuthd.surfaces.slack.source.ingress import SlackIngress
+from azimuthd.core.host.composition.route_bindings import StoredBindings
 async def main():
     p = Path(sys.argv[1])
     store = Store(p.parent / 'core.sqlite3')
@@ -114,7 +114,7 @@ def builds(root, node):
             'dependencies = [', 'dependencies = [\n' + ''.join('  ' + json.dumps(spec) + ',\n' for spec in specs), 1))
         init.write_text(re.sub(r'^__version__ = "[^"]+"$', f'__version__ = "{v}"', old[1], count=1, flags=re.M))
         if v == VERSIONS[2]:
-            doctor = staging / 'src/azimuthd/core/onboarding.py'
+            doctor = staging / 'src/azimuthd/core/host/lifecycle/onboarding.py'
             doctor.write_text(doctor.read_text().replace(
                 "    checks.sort(key=lambda c: order.index(c['id']))",
                 "    add('update_status', 'fail', 'intentional smoke-test failure')\n"
@@ -217,7 +217,7 @@ def run_matrix(root, node, deps, releases, published, origin, *, dependency_whee
     raw = json.loads(cfg.read_text())
     marker = root / 'restart.json'
     raw['auto_update'] = {'restart_command': [str(python), '-c',
-        "import pathlib,sys,cortex; pathlib.Path(sys.argv[1]).write_text(cortex.__version__)", str(marker)]}
+        "import pathlib,sys; from importlib.metadata import version; pathlib.Path(sys.argv[1]).write_text(version('azimuthd'))", str(marker)]}
     cfg.write_text(json.dumps(raw))
     env['CORTEX_CONFIG'] = str(cfg)
     command([python, '-c', IM, cfg], cwd=root, env=env)

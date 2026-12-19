@@ -13,9 +13,9 @@ After installing the candidate wheel into a fresh virtualenv, run
 virtualenv's Python. It checks installed module origins, first-run setup,
 Mock chat, durable completion and confirmed receipts with official plugins
 enabled and disabled. Use a scratch directory for its generated state.
-Run `python -m pytest tests/cortex/test_router_policy.py
-tests/cortex/contracts/test_live_policy_e2e.py` for model routing and live policy
-consumer regressions. Run `python -m pytest tests/cortex` for the Core suite.
+Run `python -m pytest tests/core/test_router_policy.py
+tests/contracts/test_live_policy_e2e.py` for model routing and live policy
+consumer regressions. Run `python -m pytest tests/contracts tests/core` for the Core suite.
 
 Development locations are trusted peers. Git is the source/version record; the
 production runtime directory is not a development source of truth. Each change
@@ -26,6 +26,22 @@ a local rollout does not require creating an unrelated Release first.
 `python scripts/smoke_upgrade.py --help` runs the isolated released-wheel upgrade
 and backup recovery rehearsal. The scenarios, commands and recovery boundaries
 are described in [upgrade-rehearsal.md](upgrade-rehearsal.md).
+
+## Workspace script discovery
+
+Optional `.cortex/capabilities.json` controls the workspace prompt card, not
+execution permissions. Example:
+
+```json
+{"allow":["build","check.py","legacy"],"priority":["check.py"],"exclude":["legacy"],"max_items":12}
+```
+
+Use exact, case-sensitive filenames directly under `bin/`. Exclusion wins;
+priority orders eligible entries before the usual workspace-prefix/name sort.
+Omit `allow` for all eligible scripts, or use `[]` or a zero limit for none.
+The default limit is 24. Hidden files, backups and subdirectories (including
+`archive/`) are skipped. Invalid manifests log a warning and restore defaults.
+The script list does not change document or SSH discovery.
 
 ## Developer handoff
 
@@ -81,7 +97,7 @@ command files can use the deployment's checkout-only utility, if installed. It h
 It does not restart services, reload routes, migrate selectors or retire workers.
 Run the resulting formal command and verify the affected behavior after switching.
 This is a caller-selected operation, not an authorization rule or an extension of
-the meaning of `cortex.cli deploy --no-restart`, which also reloads routes and
+the meaning of `azimuthd.core.host.lifecycle.cli deploy --no-restart`, which also reloads routes and
 checks idle workers. Use the normal deployment flow when service activation is needed.
 
 ## Export a public milestone
@@ -100,7 +116,7 @@ python scripts/export_public_snapshot.py --output ../public-next \
 The first export creates a root commit. The second creates one commit on the
 explicitly supplied **already published** `main`, without copying the
 development repository's object store, refs, or remotes. Use
-`CORTEX_RELEASE_AUTHOR_NAME` and `CORTEX_RELEASE_AUTHOR_EMAIL` to supply the
+`AZIMUTH_RELEASE_AUTHOR_NAME` and `AZIMUTH_RELEASE_AUTHOR_EMAIL` to supply the
 identity through the environment. Omit the Git mode to export files only.
 An existing incremental snapshot can be checked with `--verify --parent-repo`
 against a copy whose `main` is still at the expected parent commit.
@@ -108,7 +124,7 @@ against a copy whose `main` is still at the expected parent commit.
 ## Host-provided diagnostics
 
 Optional native context reconstruction uses a deployment-supplied JSONL history
-projector (`context_rebuild.history_projector` or `CORTEX_HISTORY_PROJECTOR`).
+projector (`context_rebuild.history_projector` or `AZIMUTH_HISTORY_PROJECTOR`).
 Native evidence reconciliation uses the environment/deployment setting.
 Without a projector, these operations report the missing dependency rather
 than launching an unshipped executable. Continuation prompts refer to source
@@ -117,6 +133,6 @@ Scheduled document reporting accepts `document_entry` in its supplied deployment
 configuration for recognizing the deployment's rollback command in summaries.
 
 Execution unit names default to `cortex-session-`. Set
-`CORTEX_SESSION_UNIT_PREFIX` to override the writer and
-`CORTEX_LEGACY_SESSION_UNIT_PREFIXES` (comma-separated) to recognize existing
+`AZIMUTH_SESSION_UNIT_PREFIX` to override the writer and
+`AZIMUTH_LEGACY_SESSION_UNIT_PREFIXES` (comma-separated) to recognize existing
 units during a migration.

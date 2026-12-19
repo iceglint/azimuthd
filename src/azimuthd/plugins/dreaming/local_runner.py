@@ -1,5 +1,5 @@
 """A silent host runner; candidate production and compression rules are external."""
-from azimuthd.core.memory_domain import split_plan
+from azimuthd.core.cognition.state.memory_domain import split_plan
 
 
 class LocalDreamingRunner:

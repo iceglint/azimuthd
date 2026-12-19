@@ -19,33 +19,41 @@ A host-owned directory contains one `plugin.json` per plugin, for example
 }
 ```
 
-`public` means eligible in public contexts subject to host authorization.
-`private` restricts eligibility to private controllers. `scoped` requires a
-grant for the named controller. A host policy file can grant named access or
-deny a plugin/operation; a deny wins over a grant. Host tools must call
-`cortex.plugins.registry.Registry.authorize()` against trusted caller identity
-and command arguments before invocation. A prompt catalog is not authorization.
+`access` declares eligibility, not permission. Only a `public` plugin's
+`public` forms enter the default public catalog. Other forms require the
+host's policy to include them in the current grant (for example, in a private
+installation). Use the plugin name for a command without subcommands and
+`name:operation` for a declared operation (`notes:edit` for `notes edit`).
+Before launching a command, the host checks the actual arguments against the
+declared invocation form and the signed turn grant. The grant must allow both
+`plugin.invoke` and the matching selector; a tool card is not authorization.
 
 ```sh
-azimuthctl plugins list --plugins-dir plugins --controller-id local --access-tier private --json
-azimuthctl plugins sync --plugins-dir plugins --controller-id local --access-tier private --workspace workspace
-azimuthctl plugins verify --plugins-dir plugins --controller-id local --access-tier private --workspace workspace
+azimuthctl plugins list --plugins-dir plugins --json
+azimuthctl plugins sync --plugins-dir plugins --workspace workspace
+azimuthctl plugins verify --plugins-dir plugins --workspace workspace
 ```
 
-The projection creates `.cortex/plugins/INDEX.md` and tool cards for eligible
-operations. Reserve that directory for generated output. For shared workspaces,
-pass all relevant identities to compute the common catalog. See
-[manifest and ACL examples](cortex/unified-subsystems.md#plugin-registry).
+Standalone `list` works without a grant file. In a task, use `GET /v1/grant`
+for the current catalog. On an adapter-managed conversation, discover adapter
+operations with `POST /v1/operation` and
+`{"operation":"catalog","payload":{}}`; MCP `plugin(command, args)` forwards
+to the corresponding `plugin.<command>` operation with the current task
+lease.
+
+`sync` writes `.cortex/plugins/INDEX.md` and tool cards for the workspace's
+common invocation forms. Reserve that directory for generated output.
+Unbound scratch workspaces get a safe projection, which can be narrower than
+the local `list`. See [workspace projection](unified-subsystems.md#plugin-registry).
 
 ## Service-backed example: Markdown images
 
 The built-in `markdown-images` manifest gives public eligibility to
-`md-render health` and `md-render render`. `md-render send` is scoped: grant
-`markdown-images:send` to a named controller, and deny that same selector to
-override a grant. The tool's installed alias is for local CLI use; portable
-registry operations are checked against the canonical `md-render` command.
+`md-render health` and `md-render render`. `md-render send` is scoped and
+requires `markdown-images:send` in the current plugin grant, plus authority to
+send to the task's actual destination.
 
-The tool has no reverse import into Core. A public/managed invocation needs a
+The tool has no reverse import into Core. A hosted invocation needs a
 host-provisioned `markdown-images` published route and a current task lease.
 It cannot override the service URL or read files outside its workspace.
 `send` submits one image per page to the current task's delivery API; it

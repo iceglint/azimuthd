@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import subprocess
 import sys
 import time
 
@@ -29,38 +28,6 @@ def _load_json(path: Path) -> dict:
         return {}
 
 
-def _has_env_key(path: Path, key_name: str) -> bool:
-    if os.environ.get(key_name, '').strip():
-        return True
-    if not path.is_file():
-        return False
-    try:
-        for raw in path.read_text(encoding='utf-8').splitlines():
-            line = raw.strip()
-            if not line or line.startswith('#'):
-                continue
-            if line.startswith('export '):
-                line = line[7:].strip()
-            k, sep, v = line.partition('=')
-            if sep and k.strip() == key_name:
-                val = v.strip().strip('\'"').strip()
-                return bool(val)
-    except OSError:
-        return False
-    return False
-
-
-def _valid_agy_token(path: Path) -> bool:
-    data = _load_json(path)
-    return bool(data.get('token'))
-
-
-def _valid_codex_auth(path: Path) -> bool:
-    data = _load_json(path)
-    tokens = data.get('tokens')
-    return bool(data.get('OPENAI_API_KEY') or (isinstance(tokens, dict) and tokens.get('access_token')))
-
-
 def _pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -70,13 +37,10 @@ def _pid_alive(pid: int) -> bool:
 
 
 def inspect_status(config_path: Path) -> dict:
-    from azimuthd.core.paths import (
-        resolve_agy_cli_dir,
+    from azimuthd.core.edge.ports.paths import (
         resolve_agy_executable,
         resolve_codex_executable,
-        resolve_codex_home,
         resolve_core_db,
-        resolve_deepseek_api_key_file,
         resolve_dsh_executable,
         resolve_state_dir,
     )
@@ -86,33 +50,15 @@ def inspect_status(config_path: Path) -> dict:
     slack_cfg_path = Path(slack_provider.get('config_file') or slack_provider.get('legacy_config') or '/srv/cortex/slack-adapter/config.json')
     slack_cfg = _load_json(slack_cfg_path)
     merged = {**root_cfg, **slack_cfg}
+    from azimuthd.harnesses.common.credentials_cli import status
+    state_dir = resolve_state_dir(merged)
+    managed = status(merged, Path(merged.get('routes_file') or merged.get('routes_path') or state_dir / 'routes.json'))
+    ready = {item['harness'] for item in managed['accounts'] if item['ready']}
 
     dsh_exec = Path(resolve_dsh_executable(merged))
-    ds_key_file = resolve_deepseek_api_key_file(merged)
-    dsh_ready = _has_env_key(ds_key_file, 'DEEPSEEK_API_KEY') and os.access(dsh_exec, os.X_OK)
-
     codex_exec = Path(resolve_codex_executable(merged))
-    codex_auth = resolve_codex_home(merged) / 'auth.json'
-    codex_cli_ok = False
-    if os.access(codex_exec, os.X_OK) and codex_auth.is_file():
-        try:
-            res = subprocess.run(
-                [str(codex_exec), 'login', 'status'],
-                env={**os.environ, 'CODEX_HOME': str(codex_auth.parent)},
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=6,
-            )
-            codex_cli_ok = res.returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            codex_cli_ok = _valid_codex_auth(codex_auth)
-
     agy_exec = Path(resolve_agy_executable(merged))
-    agy_token = resolve_agy_cli_dir(merged) / 'antigravity-oauth-token'
-    agy_ok = os.access(agy_exec, os.X_OK) and _valid_agy_token(agy_token)
 
-    state_dir = resolve_state_dir(merged)
     staging_dir = state_dir / 'login-staging'
     pending_logins = []
     now = time.time()
@@ -150,38 +96,27 @@ def inspect_status(config_path: Path) -> dict:
         except (OSError, sqlite3.Error, ValueError):
             pass
 
-    avail_data = _load_json(state_dir / 'provider-availability.json')
-    active_cooldowns = {}
-    for name, item in (avail_data.get('providers') or {}).items():
-        if isinstance(item, dict) and float(item.get('until') or 0.0) > now:
-            active_cooldowns[name] = {
-                'code': item.get('code'),
-                'remaining_seconds': round(float(item['until']) - now, 1),
-            }
-
     owners = list(dict.fromkeys(
         [str(x) for x in ([merged.get('owner_user_id')] + list(merged.get('owner_user_ids') or [])) if x]
     ))
 
     return {
+        'accounts': managed['accounts'],
         'backends': {
             'dsh': {
-                'ready': dsh_ready,
-                'api_key_configured': _has_env_key(ds_key_file, 'DEEPSEEK_API_KEY'),
+                'ready': 'dsh' in ready and os.access(dsh_exec, os.X_OK),
+                'api_key_configured': 'dsh' in ready,
                 'executable_exists': os.access(dsh_exec, os.X_OK),
-                'key_file': str(ds_key_file),
                 'models': ['deepseek-flash', 'deepseek-v4-pro'],
             },
             'codex': {
-                'logged_in': codex_cli_ok or _valid_codex_auth(codex_auth),
+                'logged_in': 'codex' in ready,
                 'executable_exists': os.access(codex_exec, os.X_OK),
-                'credential_file_exists': codex_auth.is_file(),
                 'login_command': '!login codex',
             },
             'agy': {
-                'logged_in': agy_ok,
+                'logged_in': 'agy' in ready,
                 'executable_exists': os.access(agy_exec, os.X_OK),
-                'credential_file_exists': agy_token.is_file(),
                 'login_command': '!login agy',
             },
         },
@@ -195,13 +130,12 @@ def inspect_status(config_path: Path) -> dict:
             'allow_member_model_switch': bool(merged.get('allow_member_model_switch', False)),
         },
         'channel_model_defaults': channel_defaults,
-        'active_provider_cooldowns': active_cooldowns,
     }
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description='只读检查本机 DSH/Codex/AGY 凭据就绪状态、待完成登录会话与频道默认模型')
-    from azimuthd.core.paths import resolve_cortex_config_path
+    from azimuthd.core.edge.ports.paths import resolve_cortex_config_path
     p.add_argument('--config', default=str(resolve_cortex_config_path()), help='Cortex 主配置文件路径')
     args = p.parse_args()
     print(json.dumps(inspect_status(Path(args.config)), ensure_ascii=False, indent=2))

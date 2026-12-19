@@ -10,8 +10,7 @@ import time
 import wave
 
 
-from .transcription import (VoiceUnavailable, recording_playback_budget,
-                            VOICE_TRANSCRIPT_TAIL_SECONDS)
+from azimuthd.harnesses.voice.transcription import VoiceUnavailable, recording_playback_budget, VOICE_TRANSCRIPT_TAIL_SECONDS
 
 # DeepSeek ASR's documented request limit, not an input-recording limit.
 ASR_SEGMENT_SECONDS = 120
@@ -63,18 +62,20 @@ class DeepSeekVoiceTranscriber:
     display_source = 'DeepSeek语音转写'
     last_model = 'deepseek-asr'
 
-    def __init__(self, *, key_file=None, timeout=120, client_factory=None):
-        from azimuthd.core.harness_registry import turn_policy
+    def __init__(self, *, key_file=None, timeout=120, client_factory=None, key_source=None):
+        from azimuthd.core.edge.ports.harness_registry import turn_policy
         self.key_file = key_file or turn_policy().default_deepseek_key_file
         self.timeout = timeout
         self.client_factory = client_factory
+        self.key_source = key_source
         self.last_requests = []
 
     async def transcribe(self, path: Path) -> str:
         import httpx
-        from azimuthd.core.runtime.environment import load_env_value
+        from azimuthd.core.runtime.turns.environment import load_env_value
         self.last_requests = []
-        key = os.environ.get('DEEPSEEK_API_KEY') or load_env_value(self.key_file, 'DEEPSEEK_API_KEY')
+        key = (self.key_source() if self.key_source else
+               os.environ.get('DEEPSEEK_API_KEY') or load_env_value(self.key_file, 'DEEPSEEK_API_KEY'))
         if not key:
             raise VoiceUnavailable('voice_login_unavailable')
         text = []

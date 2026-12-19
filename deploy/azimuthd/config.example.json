@@ -1,0 +1,144 @@
+{
+  "db_path": "/var/lib/azimuthd/state/core.sqlite3",
+  "state_dir": "/var/lib/azimuthd/state",
+  "checkout": "/var/lib/azimuthd/checkout",
+  "python": "/opt/azimuthd/bin/python",
+  "control_socket": "/var/lib/azimuthd/state/control.sock",
+  "host": "127.0.0.1",
+  "port": 18184,
+  "api_base_url": "http://127.0.0.1:18184",
+  "admin_token_file": "/var/lib/azimuthd/state/admin.token",
+  "sessions": [
+    {
+      "session_id": "existing-slack-session-id",
+      "target": {
+        "platform": "slack",
+        "channel": "C00000000",
+        "thread": null
+      },
+      "workspace": "/absolute/existing/slack-workspace",
+      "harness": "codex",
+      "native_session_id": null,
+      "config": {
+        "home": "/absolute/existing/slack-codex-home",
+        "team_id": "T00000000",
+        "owner_user_id": "U00000000",
+        "profile_preferences_file": "/var/lib/azimuthd/profile-preferences.json",
+        "profile_channel": "C00000000",
+        "input_mode": "steer",
+        "session_scope": "channel",
+        "fallback_harnesses": [
+          "agy",
+          "dsh"
+        ],
+        "harnesses": {
+          "agy": {},
+          "dsh": {}
+        }
+      }
+    },
+    {
+      "session_id": "existing-qq-session-id",
+      "target": {
+        "platform": "qq",
+        "channel": "100000001",
+        "thread": null
+      },
+      "workspace": "/absolute/existing/qq-workspace",
+      "harness": "codex",
+      "native_session_id": null,
+      "config": {
+        "home": "/absolute/existing/qq-codex-home",
+        "team_id": "T00000000",
+        "owner_user_id": "U00000000",
+        "profile_preferences_file": "/var/lib/azimuthd/profile-preferences.json",
+        "profile_channel": "100000001",
+        "input_mode": "steer",
+        "fallback_harnesses": [
+          "agy",
+          "dsh"
+        ],
+        "harnesses": {
+          "agy": {},
+          "dsh": {}
+        }
+      }
+    }
+  ],
+  "providers": {
+    "slack": {
+      "base_url": "https://slack.com/api",
+      "credential_file": "/absolute/existing/slack-credentials.env",
+      "team_id": "T00000000",
+      "legacy_db": "/absolute/existing/slack/state.sqlite3",
+      "image_inputs_dir": "/absolute/existing/slack/image-inputs",
+      "factory": "azimuthd.surfaces.slack.transport.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.slack.product.bindings:create_bindings"
+    },
+    "qq": {
+      "base_url": "http://127.0.0.1:9088",
+      "credential_file": "/absolute/existing/qq-api-credentials.env",
+      "napcat_base_url": "http://127.0.0.1:13002",
+      "onebot_ws_url": "ws://127.0.0.1:13001/",
+      "onebot_token_file": "/var/lib/azimuthd/state/onebot.token",
+      "registry_file": "/absolute/existing/controller-registry.json",
+      "legacy_db": "/absolute/existing/qq/audit.sqlite3",
+      "bot_user_id": "EXISTING_BOT_QQ_ID",
+      "factory": "azimuthd.surfaces.qq.product.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.qq.product.bindings:create_bindings"
+    }
+  },
+  "ingress": {
+    "slack": {
+      "platform": "slack",
+      "base_url": "https://slack.com/api",
+      "credential_file": "/absolute/existing/slack-credentials.env",
+      "team_id": "T00000000",
+      "bot_user_id": "EXISTING_SLACK_BOT_USER_ID",
+      "allowed_user_ids": [
+        "U00000000"
+      ],
+      "legacy_db": "/absolute/existing/slack/state.sqlite3",
+      "image_inputs_dir": "/absolute/existing/slack/image-inputs",
+      "entrypoint": "azimuthd.surfaces.slack.source.ingress:run"
+    },
+    "qq": {
+      "platform": "qq",
+      "base_url": "http://127.0.0.1:9088",
+      "credential_file": "/absolute/existing/qq-api-credentials.env",
+      "bot_user_id": "EXISTING_BOT_QQ_ID",
+      "legacy_db": "/absolute/existing/qq/audit.sqlite3",
+      "bindings": [
+        {
+          "group_id": "100000001",
+          "consumer_id": "EXISTING_RELIABLE_CONSUMER_ID",
+          "channel": "EXISTING_RELIABLE_CHANNEL",
+          "modes": [
+            "all"
+          ],
+          "actors": [],
+          "admin_ids": []
+        }
+      ],
+      "entrypoint": "azimuthd.surfaces.qq.source.ingress:run"
+    }
+  },
+  "components": {
+    "qq": {
+      "control_presenter": "azimuthd.surfaces.qq.product.commands:present",
+      "context_provider": "azimuthd.surfaces.qq.product.context:sections"
+    },
+    "slack": {
+      "control_presenter": "azimuthd.surfaces.slack.product.commands:present",
+      "turn_executor": "azimuthd.core.events.scheduling.goals:GoalExecutor",
+      "goal_provider": "azimuthd.surfaces.slack.product.goals:GoalPolicy"
+    }
+  },
+  "entrypoints": {
+    "qq-private": "azimuthd.surfaces.qq.product.service:run_private",
+    "qq-public": "azimuthd.surfaces.qq.product.service:run_public",
+    "activity": "azimuthd.surfaces.qq.product.service:run_activity",
+    "slack": "azimuthd.surfaces.slack.product.service:run",
+    "host:slack": "azimuthd.surfaces.slack.product.service:run"
+  }
+}

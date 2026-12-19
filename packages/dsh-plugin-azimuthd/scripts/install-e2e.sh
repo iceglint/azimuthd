@@ -8,7 +8,7 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/dsh-cortex-e2e.XXXXXXXX")
 trap 'rm -r -- "$tmp"' EXIT
 export DSH_HOME="$tmp/dsh" PATH="$runtime/node/bin:$runtime/bin:$PATH" DSH_TELEMETRY_DISABLED=1
 export CORTEX_CONFIG="$tmp/missing.json" CORTEX_API_URL=http://127.0.0.1:1
-unset CORTEX_TASK_TOKEN CORTEX_SERVICE_TOKEN CORTEX_PUBLIC_SESSION CORTEX_PLUGIN_WORKSPACE
+unset AZIMUTH_TASK_TOKEN AZIMUTH_TASK_API_URL AZIMUTH_SERVICE_TOKEN AZIMUTH_HOST_OPS AZIMUTH_SESSION_ID CORTEX_SESSION_ID CORTEX_SERVICE_TOKEN
 export npm_config_store_dir="$tmp/store"
 runner=(dsh)
 if [[ -n "${DSH_TEST_PNPM:-}" ]]; then

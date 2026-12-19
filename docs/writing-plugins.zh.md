@@ -18,7 +18,7 @@ plugins/
 和简要 `summary`。在 `PLUGIN.md` 交代调用方法、输出、状态位置和副作用。
 权限模型和清单示例见[插件注册表与 SDK](plugins.zh.md)。
 
-## 挂载和验收官方示例
+## 查看和试用官方示例
 
 先安装 Azimuthd，再从源码检出或解压后的源码包根目录运行：
 
@@ -27,19 +27,17 @@ plugins="$PWD/examples/plugins"
 export PATH="$plugins/reading-reuse:$plugins/independent-review:$plugins/deferred-revisit:$PATH"
 workspace="$(mktemp -d)"
 
-azimuthctl plugins list --plugins-dir "$plugins" --controller-id local --access-tier private
-azimuthctl plugins sync --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
-azimuthctl plugins verify --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
+azimuthctl plugins list --plugins-dir "$plugins" --json
 
 azimuth-reading-reuse stats --workspace "$workspace"
 azimuth-independent-review dispatch --dry-run --title "示例" --draft "请审阅这项改动。"
 azimuth-revisit schedule --workspace "$workspace" --dry-run --in 48h --title "回访" --goal "核对结果"
 ```
 
-`list` 列出符合所选身份的操作，`sync` 把目录投影到指定工作区，
-`verify` 检查生成结果。`.cortex/plugins/INDEX.md` 和对应工具卡载有调用入口。
-请在临时工作区试用，或把示例并入实际工作区的宿主插件注册表：
-`sync` 管理生成的卡片，只投影示例可能替换已有投影。投影不会安装命令或授予权限；
+本机独立运行 `list` 不需要授权文件。示例是私有 CLI 工具，未绑定临时工作区
+的共享基线不会把它们写到磁盘索引。为实际工作区生成工具卡时，使用
+[宿主维护的注册表和工作区投影](unified-subsystems.zh.md#插件注册表)，
+不要用只含示例的投影替换现有工具卡。投影不会安装命令或授予权限；
 正式安装时，把可信命令放进实际执行进程的 PATH。
 
 ## 可以借鉴的三种写法
@@ -57,5 +55,5 @@ azimuth-revisit schedule --workspace "$workspace" --dry-run --in 48h --title "�
 
 三项示例都只使用 Python 标准库。随源码树和源码包分发，不打进 wheel，
 也不会随 `azimuthctl init` 默认启用。提示词和工具卡不是权限控制；
-托管调用应由宿主按实际 Controller、访问级别和调用参数授权。
+托管调用由宿主按当轮签发的授权，核对实际命令和参数。
 不要把数据库、凭据、部署专属配置放入公开目录或提交到源码库；用独立的文件权限保护状态。

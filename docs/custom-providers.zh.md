@@ -19,13 +19,13 @@
 只有当端点确实要绕开环境代理时才打开 `direct_no_proxy`。
 
 已有持久会话或多个工作进程的部署，可给 Core 和所有工作进程设置相同的
-`CORTEX_CUSTOM_PROVIDERS_FILE`，指向私有 JSON 文件的绝对路径；
+`AZIMUTH_CUSTOM_PROVIDERS_FILE`，指向私有 JSON 文件的绝对路径；
 文件只包含端点映射（`custom_providers` 的值，不含外围配置）。
 保持 provider 名不变即可沿用相同的原生会话路由身份。
 
 未设置该环境变量时，Azimuthd 会在标准配置目录查找
 `custom-providers.json`。`config.json` 中的同名注册项优先。
-若需配置池内隔离降级链与独立凭据冷却，参见[自定义端点隔离降级（英文）](cortex/custom-provider-fallback.md)。
+若需配置池内隔离降级链与独立凭据冷却，参见[自定义端点隔离降级（英文）](custom-provider-fallback.md)。
 
 ### 中转站传输
 

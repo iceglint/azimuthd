@@ -4,6 +4,7 @@ ARG PYTHON_BASE=python:3.12-slim
 FROM ${PYTHON_BASE} AS wheel
 WORKDIR /build
 COPY pyproject.toml README.md LICENSE ./
+COPY scripts/hatch_public_members.py scripts/package_members.py scripts/public-members.txt ./scripts/
 COPY src ./src
 RUN pip wheel --no-deps --wheel-dir /wheel .
 

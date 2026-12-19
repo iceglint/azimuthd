@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from azimuthd.core.rendering.service_assets.client import RenderServiceClient
+from azimuthd.core.capabilities.media.rendering.service_assets.client import RenderServiceClient
 
 
 def test_client_accepts_only_plain_loopback():

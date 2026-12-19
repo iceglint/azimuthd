@@ -153,9 +153,9 @@ against a credential-free loopback Mock LLM.
 
 ```sh
 OPENCODE_TEST_EXECUTABLE=/path/to/opencode python -m pytest \
-  tests/cortex/test_opencode_preflight.py tests/cortex/test_opencode_harness.py
-python -m pytest tests/cortex/test_opencode_models.py \
-  tests/cortex/test_harness_conformance.py
+  tests/harnesses/test_opencode_preflight.py tests/harnesses/test_opencode_harness.py
+python -m pytest tests/harnesses/test_opencode_models.py \
+  tests/harnesses/test_harness_conformance.py
 ```
 
 `bin/azimuth-opencode-mock-probe --help` provides a reusable protocol inspection

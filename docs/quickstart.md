@@ -1,6 +1,16 @@
 # Quickstart
 
+For one account, use `azimuthctl init` to discover a local native login or
+an environment key; the local install can bind it without editing JSON.
+Use `azimuthctl auth bind --pool primary backup --target cli:local` only if
+you want backup accounts. The optional [switching policy](../INSTALL.md#optional-local-switching-policy)
+covers queueing, failover order and separate defaults for fast or audio calls.
+
+[Install and choose a model source](../INSTALL.md)
+
 [简体中文](quickstart.zh.md)
+
+[Ask an AI agent to install](../INSTALL.md#install-with-your-ai-agent)
 
 ## 1. Run an offline turn
 
@@ -16,10 +26,10 @@ azimuthctl chat --config ./demo/config.json --once "ping" --json
 
 The JSON result contains text, a turn ID, a delivery ID and a confirmed terminal
 receipt. Initialization makes the data directory private (0700) and writes
-configuration files at 0600. Defaults: `$CORTEX_DATA_DIR` or `./cortex-data`,
+configuration files at 0600. Defaults: `$AZIMUTH_DATA_DIR` or `./cortex-data`,
 a workspace under that directory, a Mock route and the default Policy Packs.
 An API that is offline is a doctor warning; an API that responds but reports a
-failure is an error. Set `CORTEX_CONFIG` when reusing a non-default location.
+failure is an error. Set `AZIMUTH_CONFIG` when reusing a non-default location.
 `--force` replaces the generated routes and config, so review or back up any
 local edits first. `--enable-dreaming` creates an empty job list; nothing runs
 until you configure and invoke a job.

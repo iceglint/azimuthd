@@ -86,7 +86,7 @@ export function apply(ctx) {
         if (!tool) throw new Error('tool_unavailable')
         result = await tool.execute(body.args || {}, { agent, callId: randomUUID(), signal: new AbortController().signal })
       } else if (body.action === 'toolStatus') {
-        result = Object.fromEntries(['cortex_watch', 'cortex_send', 'cortex_history', 'cortex_preferences', 'cortex_attach', 'cortex_detach'].map((name) => [name, !!ctx.tools.get(name)]))
+        result = Object.fromEntries(['azimuth_watch', 'azimuth_send', 'azimuth_history', 'azimuth_preferences', 'azimuth_attach', 'azimuth_detach'].map((name) => [name, !!ctx.tools.get(name)]))
       } else if (body.action === 'taskAuthority') {
         const turn = surface.turns.get(body.sessionId)
         result = { available: !!turn?.result?.task_token, ...(body.includeToken ? { token: turn?.result?.task_token } : {}) }

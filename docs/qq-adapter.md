@@ -11,7 +11,7 @@ for the bridge account:
   WebSocket, stores messages and ACK positions in local SQLite, and uses standard OneBot HTTP
   actions to send messages and fetch media.
 - **Existing external gateway:** leave it running and keep `providers.qq.base_url` (or
-  `CORTEX_QQ_GATEWAY_URL`), the independent QQ listener, and existing credentials unchanged.
+  `AZIMUTH_QQ_GATEWAY_URL`), the independent QQ listener, and existing credentials unchanged.
   Do not start the built-in gateway or run both listeners for the same account/routes.
 
 ## Built-in setup
@@ -46,8 +46,8 @@ instance.
       "base_url": "http://127.0.0.1:9088",
       "bot_user_id": "100000001",
       "owner_user_id": "100000002",
-      "factory": "cortex_qq.provider:create_provider",
-      "binding_factory": "cortex_qq.bindings:create_bindings",
+      "factory": "azimuthd.surfaces.qq.product.provider:create_provider",
+      "binding_factory": "azimuthd.surfaces.qq.product.bindings:create_bindings",
       "onebot_token_file": "onebot.token",
       "local_gateway": {
         "onebot_http_url": "http://127.0.0.1:3000",
@@ -182,7 +182,7 @@ merged-forward actions; a bridge without those extensions cannot deliver a nativ
 ## Reply presentation and status reactions
 
 Normal replies are sent as text. Structured Markdown replies use the optional renderer
-(default loopback port `18187`, overridable via `renderer_port`, `CORTEX_RENDER_PORT`, or
+(default loopback port `18187`, overridable via `renderer_port`, `AZIMUTH_RENDER_PORT`, or
 `azimuthctl render serve --port PORT`) when configured and reachable; otherwise QQ receives
 the original readable text, including code and lists.
 

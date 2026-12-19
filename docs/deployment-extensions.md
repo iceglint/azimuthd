@@ -61,7 +61,7 @@ execution domain until that domain loads it.
 
 ## Installed plugin compatibility hooks
 
-Trusted installed `cortex.plugins` distributions may implement synchronous
+Trusted installed `azimuthd.core.capabilities.plugins.plugins` distributions may implement synchronous
 `Plugin.hooks` entries for host compatibility. The existing plugin selection
 applies, including `plugins_enabled` and `AZIMUTHD_PLUGINS=none`.
 

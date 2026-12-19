@@ -27,7 +27,7 @@ with `azimuthctl init --enable-dreaming`, then edit the generated `dreaming.json
 Paths are relative to the config file. The example expects a Git checkout at
 `workspace`. Inspect with `azimuthctl dream list --config dreaming.json` and
 `azimuthctl dream plan docs --config dreaming.json`; `run docs --dry-run` is also
-read-only. See [the subsystem reference](cortex/unified-subsystems.md#dreaming)
+read-only. See [the subsystem reference](unified-subsystems.md#dreaming)
 for runner setup, status, settlement and rollback. A planned job is not scheduled
 by initialization. Rolling back a cursor cannot undo external side effects.
 
@@ -65,7 +65,7 @@ An interactive semi-public QQ binding or public QQ binding with member context
 uses task-bound writes immediately; it
 does not need an enabled Dreaming job. A site with `group-profiles-v1` (or its
 legacy format declaration) can separately invoke
-`cortex_qq.protocol.preference_dreaming.consolidate` from a host-side job.
+`azimuthd.surfaces.qq.gateway.protocol.preference_dreaming.consolidate` from a host-side job.
 Read one member and its revision first. Supply only evidence-reviewed equivalent
 keys for each applicable axis (delivery format, explanation depth, blocker
 presentation); include the axis key in the group if it is already occupied by a

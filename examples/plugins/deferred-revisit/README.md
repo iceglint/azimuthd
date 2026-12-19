@@ -12,8 +12,7 @@ From a trusted source checkout (or extracted sdist), with Azimuthd installed:
 plugins="$PWD/examples/plugins"
 export PATH="$plugins/deferred-revisit:$PATH"
 workspace="$(mktemp -d)"
-azimuthctl plugins sync --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
-azimuthctl plugins verify --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
+azimuthctl plugins list --plugins-dir "$plugins" --json
 azimuth-revisit schedule --workspace "$workspace" --dry-run --in 48h \
   --title "Check the migration" --goal "Verify the retry and cleanup logs" \
   --criteria "All pending records settled and no duplicate writes"
@@ -55,12 +54,12 @@ transport delivery; --all includes done and cancelled records.
 | Setting | Resolution |
 | --- | --- |
 | Workspace | --workspace, otherwise current working directory |
-| Ledger | --db, AZIMUTHD_REVISIT_DB, CORTEX_DATA_DIR/plugins/deferred-revisit/state.sqlite3, or the workspace's .cortex/revisits/state.sqlite3 |
-| Task API | CORTEX_API_BASE_URL, CORTEX_API_URL, or http://127.0.0.1:18184 |
-| Active task | CORTEX_SESSION_ID (used to infer the platform for a bare --channel ID and to bind arm retries) |
-| Lease | --token or CORTEX_TASK_TOKEN; never stored in the ledger |
+| Ledger | --db, AZIMUTHD_REVISIT_DB, AZIMUTH_DATA_DIR/plugins/deferred-revisit/state.sqlite3, or the workspace's .cortex/revisits/state.sqlite3 |
+| Task API | `AZIMUTH_TASK_API_URL` from the current task, then legacy `AZIMUTH_API_BASE_URL` / `AZIMUTH_API_URL`, then `http://127.0.0.1:18184` |
+| Active task | AZIMUTH_SESSION_ID (used to infer the platform for a bare --channel ID and to bind arm retries) |
+| Lease | --token or AZIMUTH_TASK_TOKEN; never stored in the ledger |
 
-An explicit --api-url must match the host-configured base. The client does
+An explicit `--api-url` must match that base (ignoring trailing slashes). The client does
 not follow redirects or ambient proxies. Projection publishes command
 documentation; it neither installs binaries nor grants leases. Use a private
 ledger and run live commands in an authorized task shell.

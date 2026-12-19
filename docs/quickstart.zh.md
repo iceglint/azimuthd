@@ -1,6 +1,19 @@
 # 快速开始
 
+单账号不用写切换规则：`azimuthctl init` 可发现本机登录或环境变量，
+本地安装可直接选一个导入并绑定。需要备用号才用
+`azimuthctl auth bind --pool primary backup --target cli:local`。
+可选 `account_policy` 支持同号有界排队（默认 `queue`）、忙时立即跳过
+（`skip_busy`）、拒绝原生刷新文件跨路由共享（`exclusive`），以及
+`ordered`／`sticky_until_error` 与 `account_first`／`model_first`。
+例如用 `purpose_overrides.fast_role.contention: skip_busy` 避免快分类被长回合挡住；
+按用途覆盖不会扩大账号授权。详见 [本地切换配置](../INSTALL.md#optional-local-switching-policy)。
+
+[安装和选择模型来源](../INSTALL.md)
+
 [English](quickstart.md) · [中文文档目录](README.zh.md)
+
+[让 AI Agent 安装并对齐](../INSTALL.md#install-with-your-ai-agent)
 
 ## 1. 跑一次离线对话
 
@@ -14,9 +27,9 @@ azimuthctl doctor --config ./demo/config.json
 azimuthctl chat --config ./demo/config.json --once "ping" --json
 ```
 
-JSON 结果包含回复文本、回合 ID、交付 ID 和已确认的终端回执。初始化会将数据目录权限设为 0700，配置文件权限设为 0600。默认在 `$CORTEX_DATA_DIR` 或 `./cortex-data` 下保存数据和工作区，并启用 Mock 路由与默认策略包。
+JSON 结果包含回复文本、回合 ID、交付 ID 和已确认的终端回执。初始化会将数据目录权限设为 0700，配置文件权限设为 0600。默认在 `$AZIMUTH_DATA_DIR` 或 `./cortex-data` 下保存数据和工作区，并启用 Mock 路由与默认策略包。
 
-API 未启动时，doctor 给出警告；API 能响应但自报故障时，doctor 返回错误。复用非默认位置的配置可设置 `CORTEX_CONFIG`。`--force` 会替换生成的路由与配置，先检查或备份本地改动。`--enable-dreaming` 只生成空任务列表，配置并调用任务前不会运行。
+API 未启动时，doctor 给出警告；API 能响应但自报故障时，doctor 返回错误。复用非默认位置的配置可设置 `AZIMUTH_CONFIG`。`--force` 会替换生成的路由与配置，先检查或备份本地改动。`--enable-dreaming` 只生成空任务列表，配置并调用任务前不会运行。
 
 容器方式：`docker compose run --build --rm chat` 运行同样的离线对话；`docker compose up --build -d --wait cortex` 只启动本地 Core/Mock，不启动 IM 监听。API 默认绑定容器回环地址，不向宿主发布端口；该入口不启动托管路由器、工作进程或故障处理桥。API 和演示对话各有发件队列消费者，应使用不同的存储。
 
@@ -73,7 +86,7 @@ azimuthctl chat --config ./dsh-demo/config.json --harness dsh --once "Say hello"
 
 `azimuthctl init --platform slack` 或 `--platform qq` 可用命令行参数生成选定场景和绑定。它不会替你注册机器人或生成平台令牌。补好凭据后，先用 `doctor` 看状态，再用 `up` 启动。离线 Mock 与运行中的 IM 实例应使用不同的状态目录。
 
-- **Slack：**安装 `azimuthd[slack]`，按 [Socket Mode 清单和独立部署指南](../deploy/standalone/README.zh.md) 创建应用，并绑定明确选定的频道和工作区。托管服务与监听器布局参照[部署示例](../deploy/cortex)。
+- **Slack：**安装 `azimuthd[slack]`，按 [Socket Mode 清单和独立部署指南](../deploy/standalone/README.zh.md) 创建应用，并绑定明确选定的频道和工作区。托管服务与监听器布局参照[部署示例](../deploy/azimuthd)。
 - **QQ / OneBot v11：**安装 `azimuthd[qq]`，按 [QQ 适配器指南](qq-adapter.zh.md) 配置桥接、监听和各群路由。
 
 按适配器要求配置凭据文件。Compose 可以把部分宿主环境变量传给容器，但仅设置变量不会完成适配器配置或启动其进程。

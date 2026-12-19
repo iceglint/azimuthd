@@ -37,60 +37,68 @@ _MIGRATION_RETIREMENT = re.compile(
 )
 PUBLIC_TREES = ('src', 'packages', 'deploy', 'docs', 'examples', '.github')
 PUBLIC_TESTS = (
-    'test_upgrade_rehearsal.py',
-    'test_router_policy.py',
-    'test_d3_model_policy.py',
-    'test_native_audio_policy.py',
-    "test_slack_goal_canvas_links.py",
-    'test_context_idle_policy.py',
-    'contracts/test_live_policy_e2e.py',
-    'test_bwrap_sandbox.py',
-    'test_d2_authority.py',
-    'test_harness_conformance.py',
-    'test_im_inbound.py',
-    'test_route_view.py',
-    'test_surface_send_options.py',
-    'test_surface_custom_e2e.py',
-    'test_surface_spi.py',
-    'test_surface_spi_migration.py',
-    'test_claude_harness.py',
-    'test_onboarding_and_mock.py',
-    "test_startup_plan.py",
-    "test_web_service.py",
-    'test_hardening_contract.py',
-    "test_slack_member_roles.py",
-    'test_update.py',
-    'test_qq_local_gateway.py',
-    'test_installed_service.py',
-    'test_calibration.py',
-    'test_self_help.py',
-    'test_task_mcp_startup.py',
-    'test_public_snapshot.py',
-    'test_render_runtime_and_plugin.py',
-    'test_policy_packs.py',
-    'test_preference_cli.py',
-    'test_events_sdk.py',
-    'test_plugins_sdk.py',
-    'test_plugin_registry.py',
-    'test_example_plugins.py',
-    'test_wakeup_new_thread.py',
-    'test_deferred_revisit_plugin.py',
-    'test_bundled_cli_and_presets.py',
-    'test_trace_v5.py',
-    'test_dreaming_engine.py',
-    'test_release_audit.py',
-    'test_routes_v3.py',
-    'test_release_security_boundaries.py',
-    'test_platform_registry.py',
-    'test_slack_listener_boundary.py',
-    'test_runtime_generation.py',
-    'test_stage1_recovery.py',
-    'test_stage1_router.py',
-    'test_stage2a_gate.py',
-    'test_qq_public_filesystem_policy.py',
-    'test_stage2b_probe.py',
-    'test_stage2b_managed.py',
-    'test_stage3a_boundaries.py',
+    'tests/integration/test_upgrade_rehearsal.py',
+    'tests/core/test_router_policy.py',
+    'tests/core/test_d3_model_policy.py',
+    'tests/harnesses/test_native_audio_policy.py',
+    'tests/surfaces/slack/test_slack_goal_canvas_links.py',
+    'tests/core/test_context_idle_policy.py',
+    'tests/contracts/test_live_policy_e2e.py',
+    'tests/harnesses/test_bwrap_sandbox.py',
+    'tests/core/test_d2_authority.py',
+    'tests/core/test_d2_v4_sandbox.py',
+    'tests/core/test_d2_v4_migration.py',
+    'tests/harnesses/test_harness_conformance.py',
+    'tests/core/test_im_inbound.py',
+    'tests/core/test_route_view.py',
+    'tests/core/test_surface_send_options.py',
+    'tests/core/test_surface_custom_e2e.py',
+    'tests/core/test_surface_spi.py',
+    'tests/legacy/test_surface_spi_migration.py',
+    'tests/harnesses/test_claude_harness.py',
+    'tests/core/test_onboarding_and_mock.py',
+    'tests/core/test_startup_plan.py',
+    'tests/integration/test_web_service.py',
+    'tests/core/test_hardening_contract.py',
+    'tests/surfaces/slack/test_slack_member_roles.py',
+    'tests/core/test_update.py',
+    'tests/surfaces/qq/test_qq_local_gateway.py',
+    'tests/core/test_installed_service.py',
+    'tests/core/test_calibration.py',
+    'tests/core/test_self_help.py',
+    'tests/core/test_task_mcp_startup.py',
+    'tests/integration/test_public_snapshot.py',
+    'tests/core/test_render_runtime_and_plugin.py',
+    'tests/core/test_policy_packs.py',
+    'tests/plugins/test_preference_cli.py',
+    'tests/core/test_events_sdk.py',
+    'tests/support/event_support.py',
+    'tests/core/test_event_combinators.py',
+    'tests/core/test_event_waitpoints_latch.py',
+    'tests/core/test_events_publisher_lost_and_health.py',
+    'tests/core/test_events_sync_wait_yield.py',
+    'tests/core/test_session_subscription_settlement.py',
+    'tests/plugins/test_plugins_sdk.py',
+    'tests/plugins/test_plugin_registry.py',
+    'tests/plugins/test_example_plugins.py',
+    'tests/core/test_wakeup_new_thread.py',
+    'tests/plugins/test_deferred_revisit_plugin.py',
+    'tests/core/test_bundled_cli_and_presets.py',
+    'tests/tools/test_trace_v5.py',
+    'tests/plugins/test_dreaming_engine.py',
+    'tests/integration/test_release_audit.py',
+    'tests/core/test_routes_v3.py',
+    'tests/integration/test_release_security_boundaries.py',
+    'tests/core/test_platform_registry.py',
+    'tests/surfaces/slack/test_slack_listener_boundary.py',
+    'tests/core/test_runtime_generation.py',
+    'tests/integration/test_stage1_recovery.py',
+    'tests/integration/test_stage1_router.py',
+    'tests/integration/test_stage2a_gate.py',
+    'tests/surfaces/qq/test_qq_public_filesystem_policy.py',
+    'tests/integration/test_stage2b_probe.py',
+    'tests/integration/test_stage2b_managed.py',
+    'tests/integration/test_stage3a_boundaries.py',
 )
 PUBLIC_FILES = (
     'scripts/smoke_upgrade.py',
@@ -116,24 +124,35 @@ PUBLIC_FILES = (
     'scripts/smoke_update.py',
     'scripts/smoke_install.py',
     'scripts/smoke_qq_wheel.py',
-    'tests/cortex/fixtures/scope_app_server.py',
+    'tests/fixtures/cortex/scope_app_server.py',
     'bin/cortex-task-mcp.py',
     'scripts/export_public_snapshot.py',
-    'tests/cortex/conftest.py',
-    'tests/cortex/opencode_wire.py',
-    *(f'tests/cortex/{name}' for name in PUBLIC_TESTS),
+    'tests/support/suite_env.py',
+    'tests/support/opencode_wire.py',
+    *PUBLIC_TESTS,
 )
 _DIST_INFO = re.compile(r'azimuthd-[A-Za-z0-9_.+-]+\.dist-info')
 # Optional release-specific vocabulary is supplied outside the exported tree.
 _external_pattern_file = ROOT / "scripts/release-private-pattern.txt"
 _PLACEHOLDER_AUTHOR = r"release@example\.invalid"
-_generic = r"/home/[A-Za-z0-9_.-]+/|(?<![A-Z0-9])[TCU]0C[A-Z0-9]{8}(?![A-Z0-9])"
+_generic = r"/home/[A-Za-z0-9_.-]+/|(?<![A-Z0-9])[TCUGDW]0C[A-Z0-9]{8}(?![A-Z0-9])"
 _external_patterns = (_external_pattern_file.read_text(encoding="utf-8").strip()
                       if _external_pattern_file.is_file() else "")
 PRIVATE = re.compile("|".join(filter(None, (_generic, _PLACEHOLDER_AUTHOR, _external_patterns))), re.I)
 
 
-def declared_members(document, target):
+def uses_public_manifest(document):
+    return (document['tool']['hatch']['build'].get('hooks', {})
+            .get('custom', {}).get('path') == 'scripts/hatch_public_members.py')
+
+
+def declared_members(document, target, *, manifest_text=None):
+    if uses_public_manifest(document):
+        from runpy import run_path
+        if manifest_text is None:
+            raise ValueError('public source manifest required')
+        parser = run_path(str(ROOT / 'scripts/package_members.py'))['parse_manifest']
+        return frozenset(parser(manifest_text, target))
     members = document['tool']['hatch']['build']['targets'][target]['only-include']
     if (not members or len(set(members)) != len(members)
             or any(Path(name).is_absolute() or Path(name).as_posix() != name
@@ -144,7 +163,9 @@ def declared_members(document, target):
 
 
 def members_for(root, target='sdist'):
-    return declared_members(tomllib.loads((root/'pyproject.toml').read_text()), target)
+    document = tomllib.loads((root/'pyproject.toml').read_text())
+    text = (root/'scripts/public-members.txt').read_text() if uses_public_manifest(document) else None
+    return declared_members(document, target, manifest_text=text)
 
 
 def public_path(path):
@@ -169,8 +190,13 @@ def privacy_findings(rel, data):
     portable = re.sub(r"^azimuthd-[^/]+/", "", file)
     official_example = portable in {
         "docs/writing-plugins.md", "docs/writing-plugins.zh.md",
-        "examples/plugins/README.md", "tests/cortex/test_example_plugins.py",
+        "examples/plugins/README.md", "tests/plugins/test_example_plugins.py",
     } or portable.startswith(f"examples/plugins/{review_example}/")
+
+    example_member_paths = {
+        f'examples/plugins/{review_example}/{leaf}'
+        for leaf in ('PLUGIN.md', 'README.md', 'azimuth-' + review_example, 'plugin.json')
+    }
 
     def private(value):
         return any(not official_example or match.group().lower() != review_example
@@ -180,10 +206,10 @@ def privacy_findings(rel, data):
     issues.extend(dict(kind="privacy", file=file, line=n)
                   for n, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1)
                   if private(line) and not (
-                      portable == 'pyproject.toml' and line.strip() in {
-                          f'"examples/plugins/{review_example}/{leaf}",'
-                          for leaf in ('PLUGIN.md', 'README.md', 'azimuth-' + review_example, 'plugin.json')
-                      }))
+                      (portable == 'pyproject.toml' and line.strip() in {
+                          f'"{path}",' for path in example_member_paths
+                      }) or (portable == 'scripts/public-members.txt' and line in example_member_paths)
+                  ))
     return issues
 
 
@@ -247,6 +273,13 @@ def _platform_branch_nodes(tree):
             expressions = [node.iter, *node.ifs]
         elif isinstance(node, ast.Match):
             expressions = [case.pattern for case in node.cases]
+        elif isinstance(node, ast.Subscript):
+            expressions = [node.slice]
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute) and node.func.attr in {'get', 'pop', 'setdefault'} and node.args:
+                expressions = [node.args[0]]
+            elif isinstance(node.func, ast.Name) and node.func.id in {'getattr', 'hasattr', 'setattr', 'delattr'} and len(node.args) >= 2:
+                expressions = [node.args[1]]
         if any(platform_selector(expression) for expression in expressions):
             # comprehension nodes lack their own source coordinate.
             coordinate = getattr(node, 'lineno', None)
@@ -266,9 +299,14 @@ _DAG = {
     'im': {'core', 'tools'},
     'surfaces': {'core', 'im', 'tools'},
     'harnesses': {'core', 'tools'},
-    'plugins': {'core'},
+    'plugins': {'core', 'tools'},
 }
-_CORE_PRIVATE = frozenset({'store', 'runner', 'turn_pipeline', 'service', 'service_workers'})
+_CORE_PRIVATE = frozenset({
+    'store', 'runner', 'turn_pipeline', 'service', 'service_workers',
+    'runtime.sessions.store', 'runtime.turns.runner', 'runtime.turns.turn_pipeline',
+    'host.composition.ledger', 'host.composition.worker', 'host.composition.service',
+    'host.composition.service_workers',
+})
 _CUSTODY_SQL = re.compile(
     r'\b(?:from|join|into|update)\s+(main\.)?'
     r'(sessions|inbox|turns|outputs|deliveries|delivery_parts|wakeups|workers|imports|leases|incidents|calibration_drafts)\b',
@@ -450,7 +488,7 @@ def _canonical_findings(tree, rel):
             elif layer != dependency and dependency not in _DAG.get(layer, ()):
                 yield dict(kind='dependency_dag', file=name, line=node.lineno, target=target)
             elif (layer in {'surfaces', 'harnesses', 'plugins'} and dependency == 'core'
-                  and symbol.partition('.')[0] in _CORE_PRIVATE):
+                  and any(symbol == entry or symbol.startswith(entry + '.') for entry in _CORE_PRIVATE)):
                 yield dict(kind='core_spi_boundary', file=name, line=node.lineno, target=target)
             elif (layer == dependency == 'surfaces' and len(parts) > 2
                   and parts[2] in {'slack', 'qq'} and symbol.partition('.')[0] in ({'slack', 'qq'} - {parts[2]})):
@@ -463,7 +501,7 @@ def _canonical_findings(tree, rel):
                 yield dict(kind='core_surface_branch', file=name, line=node.lineno)
         for node in _harness_branch_nodes(tree):
             yield dict(kind='core_harness_branch', file=name, line=node.lineno)
-    elif layer in {'surfaces', 'harnesses', 'plugins'}:
+    elif layer in {'im', 'surfaces', 'harnesses', 'plugins'}:
         for line, table in _custody_sql_nodes(tree):
             yield dict(kind='core_spi_sql', file=name, line=line, target=table)
 
@@ -522,19 +560,30 @@ def architecture_findings(root, members):
             findings.append(dict(kind='core_surface_branch', file=name, line=node.lineno))
 
     if canonical_layout:
-        manifest = 'src/azimuthd/core/_compat_selectors.json'
+        manifest = 'src/azimuthd/core/edge/ports/_compat_selectors.json'
         try:
-            declared_shims = json.loads((root / manifest).read_text(encoding='utf-8'))
+            manifest_path = root / manifest
+            if not manifest_path.exists():
+                manifest_path = root / 'src/azimuthd/core/_compat_selectors.json'
+            declared_shims = json.loads(manifest_path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             declared_shims = None
-        if declared_shims != observed_shims:
-            if not isinstance(declared_shims, dict):
-                declared_shims = {}
-            for module in sorted(declared_shims.keys() | observed_shims.keys()):
-                if declared_shims.get(module) != observed_shims.get(module):
+        declared = declared_shims if isinstance(declared_shims, dict) else {}
+        legacy = {old: new for old, new in declared.items() if not old.startswith('azimuthd.')}
+        aliases = {old: new for old, new in declared.items() if old.startswith('azimuthd.')}
+        # Persisted selectors are independent of physical Python shims.
+        # In a pre-transition tree that still ships shims, verify agreement too.
+        if observed_shims:
+            for module in sorted(legacy.keys() | observed_shims.keys()):
+                if legacy.get(module) != observed_shims.get(module):
                     findings.append(dict(kind='selector_shim_mismatch', file=manifest, line=1, target=module))
-            if not declared_shims and not observed_shims:
-                findings.append(dict(kind='selector_shim_mismatch', file=manifest, line=1))
+        if not isinstance(declared_shims, dict) and not observed_shims:
+            findings.append(dict(kind='selector_shim_mismatch', file=manifest, line=1))
+        for module, target in sorted((aliases if observed_shims else declared).items()):
+            path = root.joinpath('src', *str(target).split('.'))
+            if (not isinstance(target, str) or target in declared or not target.startswith('azimuthd.')
+                    or not (path.with_suffix('.py').is_file() or (path / '__init__.py').is_file())):
+                findings.append(dict(kind='selector_alias_invalid', file=manifest, line=1, target=module))
 
     for name in sorted(PLATFORM_MIGRATION_ALLOWLIST & sources):
         try:
@@ -660,7 +709,7 @@ def test_import_findings(root, members):
                 return target in test_modules or target in test_dirs
             if (_TEST_MODULE.fullmatch(head) or f'{package}.{head}' in test_modules
                     or (root / name).parent.joinpath(head + '.py').is_file()):
-                return f'{package}.{target}' in test_modules
+                return any(f'{prefix}.{target}' in test_modules for prefix in test_dirs)
             # Absolute stdlib and third-party imports are not manifest members.
             return True
 
@@ -715,7 +764,7 @@ _CLI_REF = re.compile(
 # These are explicit source-layout probes, not promises to ship wrappers.
 # Each call either tests existence before use or resolves an installed equivalent.
 _SOURCE_PROBES = {
-    ('src/azimuthd/surfaces/qq/bindings.py', 'bin/' + 'cortex-task'),
+    ('src/azimuthd/surfaces/qq/product/bindings.py', 'bin/' + 'cortex-task'),
 }
 _EXAMPLE_GUIDES = {'docs/writing-plugins.md', 'docs/writing-plugins.zh.md'}
 
@@ -727,7 +776,7 @@ def _cli_context(name, line, hit):
     before, after = line[:hit.start()], line[hit.end():]
     # Distinguish names of services, markers, cache keys and log prefixes
     # from invocations: command position, inline docs, CLI strings and argv.
-    if name == 'src/azimuthd/core/wakeups.py' and target == 'cortex-' 'workers' and after.startswith(chr(96) + ' via '):
+    if name == 'src/azimuthd/core/events/scheduling/wakeups.py' and target == 'cortex-' 'workers' and after.startswith(chr(96) + ' via '):
         return False  # The module docstring names a service, not a command.
     if before.endswith('[') and not after.startswith(("'", '"')):
         return False
@@ -739,7 +788,17 @@ def _cli_context(name, line, hit):
 
 def entrypoint_findings(root, members):
     project = tomllib.loads((root / 'pyproject.toml').read_text()) if (root / 'pyproject.toml').is_file() else {}
-    scripts = project.get('project', {}).get('scripts', {})
+    scripts = set(project.get('project', {}).get('scripts', {}))
+    # Cargo's default binary is the package name, built from src/main.rs.
+    # Its source ships in the snapshot and sdist, not as a wheel console script.
+    for name in members:
+        if Path(name).name != 'Cargo.toml':
+            continue
+        if (Path(name).parent / 'src/main.rs').as_posix() not in members or not (root / name).is_file():
+            continue
+        package = tomllib.loads((root / name).read_text()).get('package', {})
+        if package.get('autobins', True) and package.get('name'):
+            scripts.add(package['name'])
     example_commands = {Path(name).name for name in members if name.startswith('examples/plugins/')}
     findings = set()
     for name in sorted(members):
@@ -836,7 +895,9 @@ def audit(root, scope='all', exclude_qq=False):
                         continue  # Forwarding shims are checked by the layout audit.
                     if ((target in ADAPTERS and target != pkg) or target == 'azimuthd_site'
                         or (target in OFFICIAL_PLUGINS and pkg not in OFFICIAL_PLUGINS)
-                        or (pkg in OFFICIAL_PLUGINS and target in CORE - {'cortex', 'azimuthd.core'})):
+                        or (pkg in OFFICIAL_PLUGINS and target in CORE - {
+                            'cortex', *('azimuthd.' + layer for layer in _DAG['plugins']),
+                        })):
                         findings.append(dict(kind='import', file=str(rel), line=node.lineno, target=name))
     if scope in {'all', 'core'}:
         findings.extend(architecture_findings(root, members))
@@ -986,8 +1047,10 @@ class Block:
             raise RuntimeError('unexpected adapter import: '+fullname)
 sys.meta_path.insert(0,Block())
 sys.path.insert(0,sys.argv[1])
-for name in ('cortex','cortex.routes','cortex.egress.delivery','cortex.scheduling.unified','cortex.platform_registry',
-             'cortex.continuity','cortex.context_rebuild'):
+for name in ('azimuthd.core','azimuthd.core.host.composition.route_bindings',
+             'azimuthd.core.custody.outbox.delivery','azimuthd.core.events.scheduling.unified',
+             'azimuthd.core.edge.ports.platform_registry','azimuthd.core.cognition.projection.continuity',
+             'azimuthd.core.cognition.projection.context_rebuild'):
     importlib.import_module(name)
 """
     proc = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(root/'src')], capture_output=True, text=True)

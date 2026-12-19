@@ -1,12 +1,6 @@
 """Slack ASR error/source vocabulary over the single isolated AGY implementation."""
-from .transcription import (
-    AgyVoiceTranscriber as _AgyVoiceTranscriber,
-    VoiceUnavailable, DEFAULT_AGY_EXECUTABLE, DEFAULT_AGY_VOICE_MODEL,
-    FALLBACK_AGY_VOICE_MODEL, AGY_VOICE_SCHEMA, AGY_DENIED_PERMISSIONS,
-    recording_playback_budget as _playback_budget,
-    _strip_json_fence, _is_agy_auth_error, _terminate_process_group,
-)
-from azimuthd.tools.executable import executable_prefix as _executable_prefix
+from azimuthd.harnesses.voice.transcription import AgyVoiceTranscriber as _AgyVoiceTranscriber, VoiceUnavailable, DEFAULT_AGY_EXECUTABLE, DEFAULT_AGY_VOICE_MODEL, FALLBACK_AGY_VOICE_MODEL, AGY_VOICE_SCHEMA, AGY_DENIED_PERMISSIONS, recording_playback_budget as _playback_budget, _strip_json_fence, _is_agy_auth_error, _terminate_process_group
+from azimuthd.tools.process.executable import executable_prefix as _executable_prefix
 
 
 class AgyVoiceTranscriber(_AgyVoiceTranscriber):

@@ -11,7 +11,7 @@
 | **全能助手，如 OpenClaw** | 想要一个能调用工具、定时跑任务、覆盖编码之外场景的个人助手。OpenClaw 有[多 Agent 路由](https://docs.openclaw.ai/concepts/multi-agent)、[沙箱](https://docs.openclaw.ai/gateway/sandboxing)以及[重启恢复与发送队列](https://docs.openclaw.ai/sessions)。 | 需要的就是这种广覆盖助手时，优先选它；按实际频道核对恢复语义和部署方式。 |
 | **Azimuthd** | 希望同一个 Bot 按群把任务分给不同的现有编码 Harness，能查已接收任务和每一段回复的回执。公开 QQ 群可隔离工作区，私有 QQ 群可作为后台任务的调度入口。 | 需运行服务、配置渠道路由与 Harness。Linux 隔离取决于路由、Harness 和系统支持，见[沙箱说明](qq-public-sandbox.md)。内置 QQ 网关面向群聊；主要做好友私聊时，选明确支持该模式的工具。 |
 
-**“持久”具体指什么？** 输入已写入 SQLite 后，新进程能接走同一条队列项；每个输出分段都有独立的投递记录。不包括 OneBot 断线期间没收到的 QQ 消息，也不把崩溃的 shell 命令从中断点续起来。入队、本地终端确认、真实 IM 平台确认是三件事。详见[任务保管契约](cortex/architecture-contract.md)。
+**“持久”具体指什么？** 输入已写入 SQLite 后，新进程能接走同一条队列项；每个输出分段都有独立的投递记录。不包括 OneBot 断线期间没收到的 QQ 消息，也不把崩溃的 shell 命令从中断点续起来。入队、本地终端确认、真实 IM 平台确认是三件事。详见[任务保管契约](architecture-contract.md)。
 
 **无账号试跑。** 让 coding agent 在新环境按 [llms.txt](../llms.txt) 安装并展示 Mock 回复和回执。要从源码检出复现[重启动图](assets/demo-custody-receipt.gif)，先在新虚拟环境安装项目的基础依赖（如 `python -m pip install -e .`），再运行：
 

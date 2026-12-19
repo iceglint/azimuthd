@@ -7,7 +7,7 @@ import math
 import subprocess
 from pathlib import Path
 
-from .config import DEFAULT_LOCAL_MAX_AUDIO_SECONDS, ffmpeg_executable
+from azimuthd.harnesses.voice.config import DEFAULT_LOCAL_MAX_AUDIO_SECONDS, ffmpeg_executable
 
 
 class AudioBudgetExceeded(ValueError):

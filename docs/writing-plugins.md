@@ -20,7 +20,7 @@ and search `keywords` in `plugin.json`. Give each operation its own
 document their input, output, state and side effects in `PLUGIN.md`. See
 [the registry and SDK](plugins.md) for the access model and manifest example.
 
-## Mount the official examples
+## Discover and try the official examples
 
 From an Azimuthd source checkout or extracted source distribution, with
 Azimuthd installed in your environment:
@@ -30,23 +30,20 @@ plugins="$PWD/examples/plugins"
 export PATH="$plugins/reading-reuse:$plugins/independent-review:$plugins/deferred-revisit:$PATH"
 workspace="$(mktemp -d)"
 
-azimuthctl plugins list --plugins-dir "$plugins" --controller-id local --access-tier private
-azimuthctl plugins sync --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
-azimuthctl plugins verify --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
+azimuthctl plugins list --plugins-dir "$plugins" --json
 
 azimuth-reading-reuse stats --workspace "$workspace"
 azimuth-independent-review dispatch --dry-run --title "Example" --draft "Review this change."
 azimuth-revisit schedule --workspace "$workspace" --dry-run --in 48h --title "Follow up" --goal "Verify the result"
 ```
 
-`list` shows the eligible manifest operations, `sync` projects the catalog
-into the selected workspace, and `verify` checks the projection. Inspect
-`.cortex/plugins/INDEX.md` and the generated cards for invocation details.
-Run these examples in a scratch workspace or use the host's combined plugin
-registry for a real workspace: `sync` manages the generated cards, and an
-examples-only sync can replace cards from a previous projection. Projection
-does not install binaries or grant permission. Use the PATH configured for
-the actual runner when installing its commands.
+Standalone `list` shows local manifest operations without a grant file.
+The examples are private CLI tools, so the shared baseline for an unbound
+scratch workspace does not include them on disk. To generate cards for a
+real workspace, use its [host-owned registry and workspace projection](unified-subsystems.md#plugin-registry),
+not an examples-only sync that would replace existing cards. Projection does
+not install binaries or grant permission. Install trusted commands on the
+actual runner's PATH.
 
 ## Three patterns to copy
 
@@ -69,8 +66,8 @@ the actual runner when installing its commands.
 All three examples use only Python's standard library. They ship with the source
 tree (including the source archive), and are not installed into the wheel or
 enabled by `azimuthctl init`. Treat generated prompts as documentation, not
-permission checks. For managed invocation, the host authorizes the actual
-controller, access tier and command arguments. Install only trusted commands.
+permission checks. For hosted invocation, the host checks the actual command
+and arguments against the current signed grant. Install only trusted commands.
 Keep catalogs, ledgers, credentials and deployment-specific configuration
 out of publicly served directories and out of source control; restrict their
 filesystem access separately.

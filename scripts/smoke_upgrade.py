@@ -42,10 +42,19 @@ def snapshot(store):
     return result
 
 
+def same_legacy_rows(before, after):
+    # New schema columns are not lost or rewritten old data. Check that each
+    # originally persisted field survives byte-for-byte, in the same rows.
+    return len(before) == len(after) and all(
+        all(key in newer and newer[key] == value for key, value in older.items())
+        for older, newer in zip(before, after)
+    )
+
+
 def import_origins(expected):
     expected = Path(expected).resolve()
     modules = {name: str(Path(module.__file__).resolve()) for name, module in sys.modules.items()
-               if name.split('.')[0] in {'cortex', 'cortex_harness', 'cortex_slack', 'cortex_qq'}
+               if name.split('.')[0] in {'azimuthd', 'cortex', 'cortex_harness', 'cortex_slack', 'cortex_qq'}
                and getattr(module, '__file__', None)}
     escaped = {name: path for name, path in modules.items() if not Path(path).is_relative_to(expected)}
     check(not escaped, f'package imports escaped selected code root {expected}: {escaped}')
@@ -61,8 +70,16 @@ async def until(predicate, detail, seconds=30):
         await asyncio.sleep(.05)
 
 
+def _uses_legacy_core():
+    code = Path(os.environ['PYTHONPATH'].split(os.pathsep)[0])
+    return not (code / 'azimuthd/core/__init__.py').is_file()
+
+
 async def delivery_tick(outbox):
-    from cortex.store import sqlite_busy
+    if _uses_legacy_core():
+        from cortex.store import sqlite_busy
+    else:
+        from azimuthd.core.host.composition.ledger import sqlite_busy
 
     deadline = time.monotonic() + 15
     while True:
@@ -76,7 +93,12 @@ async def delivery_tick(outbox):
 
 def rehearsal_worker(*, context, config):
     """Audit real WorkerHandler imports and optionally hold its first Mock turn."""
-    from cortex.runner import WorkerHandler
+    if _uses_legacy_core():
+        from cortex.runner import WorkerHandler
+        from cortex.contracts import ReadbackPending
+    else:
+        from azimuthd.core.host.composition.worker import WorkerHandler
+        from azimuthd.core.edge.ports.contracts import ReadbackPending
 
     class RehearsalWorker(WorkerHandler):
         async def run(self, payload, emit):
@@ -108,7 +130,10 @@ class RecordingProvider:
         return json.loads(self.path.read_text()) if self.path.exists() else []
 
     async def send(self, target, part, key, receipt, checkpoint):
-        from cortex.contracts import ReadbackPending
+        if _uses_legacy_core():
+            from cortex.contracts import ReadbackPending
+        else:
+            from azimuthd.core.edge.ports.contracts import ReadbackPending
 
         records = self.records()
         check(not any(row['key'] == key for row in records), f'duplicate native write {key}')
@@ -220,10 +245,10 @@ async def seed(root, expected):
 
 
 async def dispatch_pending(store, state):
-    from cortex.dispatch import Dispatcher
-    from cortex.egress import OutputProcessor
-    from cortex.runtime.budget import ProcessBudget
-    from cortex.runtime.pool import WorkerPool
+    from azimuthd.core.host.composition.worker_dispatch import Dispatcher
+    from azimuthd.core.custody.outbox import OutputProcessor
+    from azimuthd.core.runtime.sessions.budget import ProcessBudget
+    from azimuthd.core.runtime.sessions.pool import WorkerPool
 
     (state / 'current-workers').mkdir(exist_ok=True)
     pool = WorkerPool(None, state / 'current-workers', store=store, budget=ProcessBudget())
@@ -307,11 +332,11 @@ def verify_native_outputs(records_before, records, deliveries, *, restored):
 
 
 async def verify(root, expected, *, restored=False):
-    from cortex.contracts import Part
-    from cortex.egress import Delivery, Egress
-    from cortex.runtime.budget import ProcessBudget
-    from cortex.runtime.pool import WorkerPool, WorkerError
-    from cortex.store import Store
+    from azimuthd.core.edge.ports.contracts import Part
+    from azimuthd.core.custody.outbox import Delivery, Egress
+    from azimuthd.core.runtime.sessions.budget import ProcessBudget
+    from azimuthd.core.runtime.sessions.pool import WorkerPool, WorkerError
+    from azimuthd.core.host.composition.ledger import Store
 
     state = root / ('restored' if restored else 'state')
     original = json.loads((root / 'seed.json').read_text())
@@ -326,12 +351,12 @@ async def verify(root, expected, *, restored=False):
         migrated = snapshot(store)
         for table, rows in original['snapshot'].items():
             if table != 'schema':
-                check(migrated[table] == rows, f'{table} changed during migration')
+                check(same_legacy_rows(rows, migrated[table]), f'{table} changed during migration')
         check(max(migrated['schema']) == store.schema_version, 'schema migration did not finish')
         check(store.db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok', 'SQLite integrity check')
         check(not store.db.execute('PRAGMA foreign_key_check').fetchall(), 'SQLite foreign key check')
         for name in SESSION_IDS:
-            check(asdict(store.session(name)) == original['sessions'][name],
+            check(same_legacy_rows([original['sessions'][name]], [asdict(store.session(name))]),
                 f'logical session {name} changed during migration')
         live = original['boxes']['live']['turn_id']
         lost = original['boxes']['lost']['turn_id']
@@ -447,8 +472,8 @@ async def verify(root, expected, *, restored=False):
 
 
 def backup_phase(root, expected):
-    from cortex.update.config import Context
-    from cortex.update.engine import backup
+    from azimuthd.core.host.lifecycle.update.config import Context
+    from azimuthd.core.host.lifecycle.update.engine import backup
 
     path = backup(Context.load(root / 'state/config.json'), 'upgrade-rehearsal')
     check(path is not None, 'backup entry did not produce a SQLite snapshot')
@@ -490,7 +515,8 @@ def run(code, root, phase, *, log=None):
 
 
 def cli(code, root, *arguments):
-    invoke = ('import sys; from cortex.cli import main; '
+    module = 'cortex.cli' if (Path(code) / 'cortex/cli.py').is_file() else 'azimuthd.core.host.lifecycle.cli'
+    invoke = (f'import sys; from {module} import main; '
               'from smoke_upgrade import import_origins; '
               'main(sys.argv[2:]); import_origins(sys.argv[1])')
     result = subprocess.run([sys.executable, '-c', invoke, str(code), *map(str, arguments)],

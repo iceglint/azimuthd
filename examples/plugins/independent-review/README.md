@@ -11,9 +11,7 @@ From the trusted Azimuthd source tree:
 ```sh
 plugins="$PWD/examples/plugins"
 export PATH="$plugins/independent-review:$PATH"
-workspace="$(mktemp -d)"
-azimuthctl plugins sync --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
-azimuthctl plugins verify --plugins-dir "$plugins" --controller-id local --access-tier private --workspace "$workspace"
+azimuthctl plugins list --plugins-dir "$plugins" --json
 azimuth-independent-review dispatch --dry-run --title "Check the parser" --draft "The new parser retains line numbers."
 ```
 
@@ -40,17 +38,18 @@ IDs instead of placeholders):
 | Review platform | `--platform` / `platform` | `AZIMUTHD_REVIEW_PLATFORM`, default `slack`; also supports `qq` |
 | Review destination ID | `--channel` / `channel` | `AZIMUTHD_REVIEW_CHANNEL`, required on a real dispatch |
 | Reviewer selection | `--harness`, `--model` / `harness`, `model` | `AZIMUTHD_REVIEW_HARNESS`, `AZIMUTHD_REVIEW_MODEL`; omitted fields let Azimuthd select |
-| Task API base | `--api-url` / `api_url` | `AZIMUTHD_REVIEW_API_URL`, then config, then `CORTEX_API_URL`, then `http://127.0.0.1:18184` |
-| Local ledger | `--db` / `db` | `AZIMUTHD_REVIEW_DB`, otherwise `$CORTEX_DATA_DIR/plugins/independent-review/state.sqlite3` or `<workspace>/.cortex/plugins/independent-review/state.sqlite3` |
-| Active task | `--session` | `CORTEX_SESSION_ID`; must describe the actual active session when sending |
-| Active lease | not in config or CLI | `CORTEX_TASK_TOKEN`; supply the current task lease securely (sender and reviewer each use their own) |
+| Task API base | `--api-url` / `api_url` | Defaults to `AZIMUTH_TASK_API_URL` (older shells: `AZIMUTH_API_URL`). Explicit values must match the host binding. |
+| Local ledger | `--db` / `db` | `AZIMUTHD_REVIEW_DB`, otherwise `$AZIMUTH_DATA_DIR/plugins/independent-review/state.sqlite3` or `<workspace>/.cortex/plugins/independent-review/state.sqlite3` |
+| Active task | `--session` | `AZIMUTH_SESSION_ID`; must describe the actual active session when sending |
+| Active lease | not in config or CLI | `AZIMUTH_TASK_TOKEN`; supply the current task lease securely (sender and reviewer each use their own) |
 
 Flags override environment overrides, then config and defaults. Relative
 config and ledger overrides use the current directory. For live sends the
-configured base must exactly match the host-provided `CORTEX_API_URL` (or
-the loopback default), ignoring trailing slashes. A flag or plugin config
-cannot redirect the task lease. Set a custom base in the trusted runner
-environment, and use HTTPS for remote Task APIs. The client follows neither
+configured base must match the host-provided `AZIMUTH_TASK_API_URL`, ignoring
+trailing slashes. Older task shells may supply `AZIMUTH_API_URL` instead;
+without a host binding, the standalone default is `http://127.0.0.1:18184`.
+A flag or plugin config cannot redirect the task lease. Use HTTPS for remote
+Task APIs. The client follows neither
 redirects nor ambient proxies. Keep the same private ledger and API for a given
 origin/controller. The ledger is a local workflow guard, not authorization:
 the host authorizes plugin invocations, and the Task API authorizes the lease

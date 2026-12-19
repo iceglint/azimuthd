@@ -1,6 +1,6 @@
 """Deterministic governing-preference lookup for source channels."""
 import copy
-from . import profiles as preferences
+from azimuthd.plugins.preferences import profiles as preferences
 
 def governing_context(cfg, payload, data):
     if payload.get('governing_preferences') is not None:

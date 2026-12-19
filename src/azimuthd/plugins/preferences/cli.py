@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 import pwd
 
-from azimuthd.core.memory_domain import Address, Edit, Plan, PreferenceTransaction
-from azimuthd.core.paths import resolve_state_dir
-from azimuthd.core.write_provenance import SOURCES, SOURCE_LABELS, audit_fields, read_source
-from azimuthd.core.profile_storage import config_lock
+from azimuthd.core.cognition.state.memory_domain import Address, Edit, Plan, PreferenceTransaction
+from azimuthd.core.edge.ports.paths import resolve_state_dir
+from azimuthd.core.authority.identity.write_provenance import SOURCES, SOURCE_LABELS, audit_fields, read_source
+from azimuthd.core.cognition.state.profile_storage import config_lock
 
 
 def register(sub):
@@ -51,6 +51,9 @@ def register(sub):
             p.add_argument('--key', required=action != 'rollback')
             p.add_argument('--layer', choices=('global', 'tag', 'channel'))
             p.add_argument('--target', help='Existing tag or channel ID/profile name')
+        if action in ('set', 'remove'):
+            p.add_argument('--summary', help='同次写入用一两句说明具体改动，例如：汇总由每天改为每周一')
+            p.add_argument('--evidence', help='证据摘要，省略沿用 --why；原话坐标留在来源记录')
         if action == 'set':
             values = p.add_mutually_exclusive_group(required=True)
             values.add_argument('--text', help='Preference body (can contain newlines)')
@@ -293,7 +296,7 @@ def _legacy_origin(rows, address, revision):
 
 
 def _legacy(args, path, provenance):
-    from .cold_ledger import ProfileLedger, _select_layer
+    from azimuthd.plugins.preferences.cold_ledger import ProfileLedger, _select_layer
 
     if args.scopes:
         raise ValueError('--scopes is for domain stores; use --scope for legacy layers')
@@ -303,6 +306,9 @@ def _legacy(args, path, provenance):
         return row['revision'], [], [row]
     hot, cold, _, raw = store.read()
     scope = args.scope
+    guard = getattr(args, 'preference_guard', None)
+    if guard:
+        guard(*(_select_layer(hot, scope) if scope else (None, None)))
     if scope:
         layer, target = _select_layer(hot, scope)
         scope = layer if target is None else f'{layer}:{target}'
@@ -317,6 +323,10 @@ def _legacy(args, path, provenance):
     if scope:
         log = [row for row in log if any(a.get('scope') == scope for a in row.get('addresses', ()))
                or row.get('scope') == scope]
+    if guard and scope:
+        log = [{k: v for k, v in row.items() if k not in {'profile_summaries', 'source_ref', 'addresses'}}
+               | {'addresses': [a for a in row.get('addresses', ()) if a.get('scope') == scope]}
+               for row in log]
     return hot['revision'], entries, log
 
 
@@ -337,6 +347,10 @@ def _command(args):
         # the established hot-source string size limit.
         source_ref = f'{args.source}:cli:{actor}'[:200]
         provenance = audit_fields(args.source, actor, why=args.why, source_ref=source_ref)
+        if args.action != 'rollback':
+            for field, value in [('change_summary', args.summary), ('evidence_summary', args.evidence or args.why)]:
+                if value and value.strip():
+                    provenance[field] = value.strip()
     fmt, root = _store(args)
     revision, entries, log = (_domain if fmt == 'domain' else _legacy)(args, root, provenance)
     if args.action == 'list':
@@ -365,7 +379,8 @@ def _audit_line(row):
     to = f" → r{row['to_revision']}" if 'to_revision' in row else ''
     return ' · '.join(str(value) for value in (
         f"r{row.get('revision', '?')}{to} [{SOURCE_LABELS[row['source']]}]",
-        row.get('updated_at'), row.get('actor'), row.get('action') or row.get('reason'), addresses, row.get('why'),
+        row.get('updated_at'), row.get('actor'), row.get('action') or row.get('reason'), addresses,
+        row.get('change_summary'), row.get('why'),
     ) if value)
 
 
@@ -394,7 +409,7 @@ def _render(result):
 def read_main(argv=None):
     """Print only the complete selected rule; keep transport errors off stdout."""
     import sys
-    from azimuthd.core.task_cli import get_result, Parser, TaskError, env_value
+    from azimuthd.core.host.lifecycle.task_cli import get_result, Parser, TaskError
 
     parser = Parser(prog='pref-read', description='Read the complete rule from the current task projection.')
     parser.add_argument('key', help='scope/ID, or an unambiguous ID from the current projection')
@@ -404,7 +419,7 @@ def read_main(argv=None):
     try:
         args = parser.parse_args(argv)
         result = get_result('/v1/preferences/read', method='POST', token=args.token,
-                            base=env_value('AZIMUTH_API_BASE_URL', 'http://127.0.0.1:18184'),
+                            base=os.environ.get('AZIMUTH_TASK_API_URL') or 'http://127.0.0.1:18184',
                             body={'key': args.key, 'revision': args.revision})
         if not isinstance(result, dict) or result.get('complete') is not True or not isinstance(result.get('text'), str):
             raise ValueError('Invalid preference read response')

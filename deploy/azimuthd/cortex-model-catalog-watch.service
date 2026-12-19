@@ -1,0 +1,14 @@
+[Unit]
+Description=Cortex Codex available model catalog watcher
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azimuthd
+Environment=HOME=/var/lib/cortex
+Environment=PYTHONPATH=/var/lib/azimuthd/runtime-checkout/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/var/lib/azimuthd/workspace
+ExecStart=/opt/azimuthd/bin/python -m azimuthd.surfaces.slack.product.models.model_catalog_watch --group-id 100000001
+TimeoutStartSec=75
+UMask=0077

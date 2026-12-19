@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 import sqlite3
 
-from azimuthd.core.model_roles import choice_spec, normalize_spec, resolve_effective_model
-from azimuthd.core.routes import canonical_document, validate_routes_payload
-from azimuthd.core.task_queries import legacy_model_choices as core_choices
+from azimuthd.core.policy.models.model_roles import choice_spec, normalize_spec, resolve_effective_model
+from azimuthd.core.policy.routes.routes import canonical_document, validate_routes_payload
+from azimuthd.core.runtime.sessions.store_queries import legacy_model_choices as core_choices
 
 
 def read(path, default=None):
@@ -173,7 +173,7 @@ def migrate(raw, root, base):
     validated = validate_routes_payload(document, root=root)
     # Exercise the same binding configuration as the native host without
     # opening receivers, workspaces or controllers.
-    from azimuthd.core.platform_registry import activate
+    from azimuthd.core.edge.ports.platform_registry import activate
     checker = activate('qq').check_route
     for gid, group in validated['qq']['groups'].items():
         if group.get('enabled', True) and not group.get('archive_only'):
@@ -191,7 +191,7 @@ def migrate(raw, root, base):
 
 def _isolate_public(doc, root, changes):
     groups = doc['platforms'].get('qq', {}).get('groups', {})
-    from azimuthd.core.platform_registry import activate
+    from azimuthd.core.edge.ports.platform_registry import activate
     normalize_route = activate('qq').normalize_route
     fields = ('workspace','codex_home','agy_home')
     if not any(g.get('access') == 'public' for g in groups.values()):
@@ -273,9 +273,9 @@ def markdown(rows):
 
 
 def migrate_command(args, cfg_path, root, filename):
-    from azimuthd.core.atomic_config import write_json
-    from azimuthd.core.onboarding import _read
-    from azimuthd.core.routes import edit_routes
+    from azimuthd.tools.process.atomic_config import write_json
+    from azimuthd.core.host.lifecycle.onboarding import _read
+    from azimuthd.core.policy.routes.routes import edit_routes
     inputs = [cfg_path, filename]
     raw = _read(filename)
     db = root.get('db_path') or root.get('db')
@@ -312,7 +312,7 @@ def migrate_command(args, cfg_path, root, filename):
             raise ValueError('migration output must not replace an input')
         if output.name in {'.slack-harness.json','thread-model-policy.json','core.sqlite3'}:
             raise ValueError('use a distinct candidate or report filename')
-    from azimuthd.core.config_guard import check_file, require_service_user
+    from azimuthd.tools.process.config_guard import check_file, require_service_user
     for output in outputs:
         uid = require_service_user(output.parent)
         if output.exists():

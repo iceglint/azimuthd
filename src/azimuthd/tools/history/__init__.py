@@ -1,14 +1,15 @@
 """Local, durable, tool-free conversation history."""
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
 import sqlite3
 import time
 
-from .. import local_config
-from ..text_tokens import tokenize_for_fts
+from azimuthd.tools.process import local_config
+from .terms import index_tokens
 from .schema import SCHEMA
 
 
@@ -42,7 +43,26 @@ def ro(path):
 
 
 @contextmanager
+def write_lease(path, *, exclusive=False):
+    path = Path(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path.with_name(path.name+'.writer.lock'),
+                 os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextmanager
 def writer(path):
+    with write_lease(path), _writer(path) as db:
+        yield db
+
+
+@contextmanager
+def _writer(path):
     path = Path(path)
     if path.exists():
         with closing(ro(path)) as db:
@@ -100,9 +120,9 @@ def conversation(db, conv_id, **fields):
 
 
 def index(db, event_id, kind, text, title=''):
-    tokens = tokenize_for_fts(text)
+    tokens = index_tokens(text)
     db.execute('INSERT INTO qa_fts(rowid,title_tokens,user_tokens,final_tokens,aux_tokens) VALUES(?,?,?,?,?)',
-               (event_id, tokenize_for_fts(title), tokens if kind == 'user' else '',
+               (event_id, index_tokens(title), tokens if kind == 'user' else '',
                 tokens if kind == 'final' else '', tokens if kind in ('c2c', 'display') else ''))
 
 
@@ -150,27 +170,40 @@ def fill_voice(path, item_id, part_index, text, *, source='asr', status='ok'):
             return False
         if part.get('transcription') == status:
             return False
-        part['transcription'] = status
+        part.update(transcription=status, transcription_origin='manual')
+        part.pop('engine', None)
         if text:
             part['transcript'] = text
             part['text_source'] = source
+            # This API stays QA-only and appends without reopening Core.
+            # Keep the append order until an archive revision repositions it.
+            part['manual_append_order'] = max(p.get('manual_append_order', 0) for p in attachments) + 1
         body = '\n\n'.join(filter(None, (row['text'], text)))
-        revision = db.execute("SELECT coalesce(max(text_revision),0)+1 FROM qa_events").fetchone()[0]
-        db.execute('UPDATE qa_events SET text=?,text_source=?,text_revision=?,attachments_json=? WHERE event_id=?',
-                   (body, source if text else row['text_source'], revision, json.dumps(attachments, ensure_ascii=False),
-                    row['event_id']))
-        if text:
-            first = db.execute("SELECT min(event_id) FROM qa_events WHERE conv_id=? AND kind='user'",
-                               (row['conv_id'],)).fetchone()[0] == row['event_id']
-            db.execute("UPDATE conversations SET io_bytes=io_bytes+?,updated_at=?,"
-                       "title=CASE WHEN ? AND title='' THEN ? ELSE title END,"
-                       "first_user_preview=CASE WHEN ? THEN ? ELSE first_user_preview END WHERE conv_id=?",
-                       (len(body.encode()) - len(row['text'].encode()), now_ms(),
-                        first,body[:240],first,body[:240], row['conv_id']))
-            db.execute('DELETE FROM qa_fts WHERE rowid=?', (row['event_id'],))
-            title = db.execute('SELECT title FROM conversations WHERE conv_id=?', (row['conv_id'],)).fetchone()[0]
-            index(db, row['event_id'], 'user', body, (title or body[:240]) if first else '')
+        revise_voice(db, row, body, attachments, source if text else row['text_source'], row['input_modality'])
         return True
+
+
+def revise_voice(db, row, body, attachments, source, modality):
+    encoded = json.dumps(attachments, ensure_ascii=False)
+    if (body, encoded, source, modality) == (row['text'], row['attachments_json'],
+                                            row['text_source'], row['input_modality']):
+        return
+    revision = db.execute("""SELECT max(
+            (SELECT coalesce(max(text_revision),0) FROM qa_events),
+            coalesce((SELECT CAST(value AS INTEGER) FROM meta WHERE key='text_revision_floor'),0))+1""").fetchone()[0]
+    db.execute('UPDATE qa_events SET text=?,text_source=?,text_revision=?,attachments_json=?,input_modality=? '
+               'WHERE event_id=?', (body, source, revision, encoded, modality, row['event_id']))
+    if body != row['text']:
+        first = db.execute("SELECT min(event_id) FROM qa_events WHERE conv_id=? AND kind='user'",
+                           (row['conv_id'],)).fetchone()[0] == row['event_id']
+        db.execute("UPDATE conversations SET io_bytes=io_bytes+?,updated_at=?,"
+                   "title=CASE WHEN ? AND (title='' OR title=?) THEN ? ELSE title END,"
+                   "first_user_preview=CASE WHEN ? THEN ? ELSE first_user_preview END WHERE conv_id=?",
+                   (len(body.encode()) - len(row['text'].encode()), now_ms(),
+                    first,row['text'][:240],body[:240],first,body[:240], row['conv_id']))
+        db.execute('DELETE FROM qa_fts WHERE rowid=?', (row['event_id'],))
+        title = db.execute('SELECT title FROM conversations WHERE conv_id=?', (row['conv_id'],)).fetchone()[0]
+        index(db, row['event_id'], 'user', body, (title or body[:240]) if first else '')
 
 
 def copy_snapshot(source, destination):
@@ -180,6 +213,9 @@ def copy_snapshot(source, destination):
     destination = Path(destination)
     destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(ro(source)) as db:
+        # Pin the source snapshot before copying. Otherwise concurrent
+        # commits can make the backup repeatedly restart from page one.
+        db.execute('BEGIN')
         if db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] != '1':
             raise ValueError('unsupported QA schema')
         with tempfile.NamedTemporaryFile(dir=destination.parent, prefix='.qa-snapshot-') as temp:

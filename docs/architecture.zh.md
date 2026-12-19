@@ -2,23 +2,25 @@
 
 [English](architecture.md) · [中文文档目录](README.zh.md)
 
-Azimuthd 是公开发行名。为兼容已有部署，`src/cortex*` 下六个 Python 包、`/cortex/v1` API 和现有 `CORTEX_*` 配置名保持不变。公开命令是 `azimuthctl` 与 `azimuth-task`；`cortexctl` 与 `cortex-task` 仍是兼容别名。
+Azimuthd 是公开发行名。源码和 wheel 仅提供 `azimuthd` 命名空间。新集成使用
+`azimuthctl`、`azimuth-task`、`/v1/*` 和 `AZIMUTH_*`；仍可用的旧协议与命令见
+[过渡指南](v090-compatibility.md)。
 
 ```text
-azimuthd_tools   内置本地 CLI 工具；不导入 Core、驱动或适配器
-cortex_router    稳定监听、后端排空和连接级重连；不导入平台适配器
-cortex_input     持久收件；不依赖适配器或 Core
-cortex           路由、存储、提示组装、工作进程、事件及插件 API
-cortex_harness   按 Core 契约接入原生执行后端
-cortex_slack     Slack 接收、绑定和交付；依赖 Core 与驱动
-cortex_qq        OneBot 传输、绑定和交付；依赖方向同上
+azimuthd.tools   内置本地 CLI 工具；不导入 Core、驱动或适配器
+azimuthd.router    稳定监听、后端排空和连接级重连；不导入平台适配器
+azimuthd.im     持久收件；不依赖适配器或 Core
+azimuthd.core    路由、存储、提示组装、工作进程、事件及插件 API
+azimuthd.harnesses   按 Core 契约接入原生执行后端
+azimuthd.surfaces.slack     Slack 接收、绑定和交付；依赖 Core 与驱动
+azimuthd.surfaces.qq        OneBot 传输、绑定和交付；依赖方向同上
 dsh-plugin       独立 ESM 包，通过 CLI 和 HTTP 调用，不访问 Python 内部实现
 ```
 
 代理在旧后端排空时暂挂新请求，后端就绪后重连 SSE。它不重建事件，
 也不通过 `Last-Event-ID` 补发事件；任务持久状态和平台交付回执由 Core 维护。
 
-Core 不导入 Slack 或 QQ 的实现。适配器通过 `cortex.platforms` 入口点向 Core 声明平台扩展。`PlatformAdapter` 可以提供路由校验、消息根绑定、原生会话续接、集成绑定和调度回调。传输层各自实现发送与查询，返回检查点或原生确认回执。平台协议和呈现逻辑留在适配器。
+Core 不导入 Slack 或 QQ 的实现。适配器通过 `azimuthd.platforms` 入口点向 Core 声明平台扩展。`PlatformAdapter` 可以提供路由校验、消息根绑定、原生会话续接、集成绑定和调度回调。传输层各自实现发送与查询，返回检查点或原生确认回执。平台协议和呈现逻辑留在适配器。
 
 ## 消息保管、执行与交付
 
@@ -30,7 +32,7 @@ Core 不导入 Slack 或 QQ 的实现。适配器通过 `cortex.platforms` 入�
 
 工作进程可以声明内存预算并向共享池申请调整。额度分配和进程限制由部署的资源后端决定；本地 Mock CLI 不启动共享内存管理器。Core 会持久保存定时器、服务状态或子会话条件，当前回合可先结束，不必轮询等待其他进程。唤醒需要托管的工作进程和调度器，仅运行本地对话不会启动它们。
 
-另见[子系统参考](cortex/unified-subsystems.zh.md)和[发布规范（英文）](RELEASE-SPEC.md)。
+另见[子系统参考](unified-subsystems.zh.md)和[发布规范（英文）](RELEASE-SPEC.md)。
 
 ## 场景模板、启动与职责
 

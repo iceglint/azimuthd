@@ -106,7 +106,7 @@ export class Surface {
     if (!credential) throw new Error('surface credential unavailable')
     const response = await fetchTask(this.url, path, {
       method: method || (body === undefined ? 'GET' : 'POST'),
-      headers: { 'X-Cortex-Surface': credential, ...(taskToken ? { 'X-Cortex-Task': taskToken } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { 'X-Azimuth-Surface': credential, ...(taskToken ? { 'X-Azimuth-Task': taskToken } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: 'error',
       signal: AbortSignal.any([...(stream ? [] : [AbortSignal.timeout(5000)]), ...(signal ? [signal] : [])]),

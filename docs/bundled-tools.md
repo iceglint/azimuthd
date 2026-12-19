@@ -15,21 +15,16 @@ for each. They do not use Core Python libraries or call a model.
 | `trace-search` | `trace-search threads "search text" --expand --sync` |
 | `md-render` | `md-render render report.md --layout landscape -o ./images` |
 
-PDF operations need `pip install 'azimuthd[docs]'`. DSH compressed trace
-reading uses the system `zstd` executable. Traces use local Core
-configuration (`CORTEX_CONFIG`, `CORTEX_DATA_DIR`, or standard local defaults)
-plus configured native homes and `CODEX_HOME`, `DSH_HOME`, `AGY_HOME` and
-`CLAUDE_CONFIG_DIR`. To inspect one file use `trace-view --path FILE`.
-`trace-search sync --all` builds the default local index under
-`<data_dir>/local-retrieval/trace.sqlite3`; queries read that index unless
-explicitly given `--sync`. Local traces contain conversation data: protect the
-state directory and never publish its index or point a less trusted workspace
-at it.
+PDF operations need `pip install 'azimuthd[docs]'`. Search and `--preset io`
+read the durable ledger at `<data_dir>/history/qa.sqlite3`; `--sync` explicitly
+projects retained Core history first. Use `azimuth-history --help` for import
+and backfill. Protect the state directory as private conversation data.
 
-Trace v5 indexes source I/O and file references without model calls.
 `trace-view SESSION --brief` provides a deterministic turn outline.
-See [private memory and context rebuilding](memory.md) for retrieval, reset
-and cold-recovery behavior.
+`trace-view SESSION --preset cli` reads still-present local managed tool
+traces (default 3-day window) through Core's native bindings. DSH compressed
+trace reading uses the system `zstd` executable. See [private memory and context
+rebuilding](memory.md) for retrieval and reset behavior.
 
 `safe-rm` accepts descendants of workspace scratch directories
 (`data-workspace`, `__pycache__`, `.pytest_cache`, `.mypy_cache`),
@@ -47,15 +42,15 @@ the original name is not overwritten. `--dry-run` does not stage anything.
 
 `azimuthctl init` writes the private local workspace index and cards under
 `.cortex/plugins/`; `azimuthctl doctor` checks the initial projection.
-Use `azimuthctl plugins list|sync|verify --controller-id local --access-tier
-private` (add `--workspace PATH` for sync/verify). Bundled plugins can be
-excluded using `--no-bundled`. Add an administrator-owned registry with
-`--plugins-dir PATH` and a controller policy with `--policy PATH`; duplicate
-names or aliases are rejected. The cards do not grant execution authority.
-The eight non-rendering commands are private local CLI tools, not automatically published remote
-or sandbox bridge operations, and the SDK excludes them from non-private
-catalogs. The policy governs registry authorization/projection; local shell
-access is governed separately.
+Run `azimuthctl plugins list --json` for local discovery without a grant file.
+Use `azimuthctl plugins sync --workspace PATH` to project workspace cards and
+`azimuthctl plugins verify --workspace PATH` to check them. Use
+`--no-bundled` to exclude built-ins or `--plugins-dir PATH` to add an
+administrator-owned registry; duplicate names or command aliases are
+rejected. In hosted tasks, `GET /v1/grant` describes the current catalog.
+The eight non-rendering commands are private local CLI tools, not
+automatically published remote or sandbox bridge operations. Cards describe
+invocations but do not grant authority, and local shell access is governed separately.
 
 `markdown-images` is the service-backed example. See [operation permissions](plugins.md#service-backed-example-markdown-images) and the [runtime setup](../deploy/standalone/README.md#rich-rendering).
 

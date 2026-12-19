@@ -3,18 +3,12 @@ import sqlite3
 import subprocess
 import time
 
-from azimuthd.core.events.sdk import local_event_client
-from .digest import DigestPublisher
-from .dispatcher import (
-    AdmissionUnknown,
-    CallableRunner,
-    CortexApiRunner,
-    DryRunRunner,
-    IsolatedPerRunDispatcher,
-)
-from .gates import IdleQuotaGate, day
-from .probes import Delta, PROBES
-from .state import AtomicReportAndCursor
+from azimuthd.core.host.composition.event_sdk import local_event_client
+from azimuthd.plugins.dreaming.digest import DigestPublisher
+from azimuthd.plugins.dreaming.dispatcher import AdmissionUnknown, CallableRunner, CortexApiRunner, DryRunRunner, IsolatedPerRunDispatcher
+from azimuthd.plugins.dreaming.gates import IdleQuotaGate, day
+from azimuthd.plugins.dreaming.probes import Delta, PROBES
+from azimuthd.plugins.dreaming.state import AtomicReportAndCursor
 
 
 class DreamEngine:
@@ -77,7 +71,7 @@ class DreamEngine:
                 self._notify(job_id, state)
             runner = self.runner or (CortexApiRunner(job, self.state.root) if job.api_url else None)
             if job.probe_kind == 'history_import':
-                from azimuthd.core.task_queries import import_external_history
+                from azimuthd.core.runtime.sessions.store_queries import import_external_history
                 runner = CallableRunner(lambda _: import_external_history(job.path,job.history_source,job.core_db))
             probe_error = None
             pending = state.get("pending")

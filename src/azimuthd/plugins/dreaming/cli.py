@@ -3,7 +3,7 @@ from pathlib import Path
 
 def register(sub):
     actions = sub.add_parser("dream").add_subparsers(dest="action", required=True)
-    from .schema import PRESETS
+    from azimuthd.plugins.dreaming.schema import PRESETS
 
     presets = actions.add_parser("presets", help="List reference configurations (no jobs are run)")
     presets.add_argument("--json", action="store_true")
@@ -34,7 +34,7 @@ def register(sub):
 
 
 def _command(args):
-    from .schema import DreamConfig, preset_catalog, preset_config
+    from azimuthd.plugins.dreaming.schema import DreamConfig, preset_catalog, preset_config
 
     if args.action == "presets":
         return preset_catalog()
@@ -51,7 +51,7 @@ def _command(args):
             stream.write("\n")
         return {"config": str(args.output), "jobs": [j["id"] for j in cfg["jobs"]],
                 "scheduled": False}
-    from .engine import DreamEngine
+    from azimuthd.plugins.dreaming.engine import DreamEngine
 
     engine = DreamEngine(
         DreamConfig.load(args.config),

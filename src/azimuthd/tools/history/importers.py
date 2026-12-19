@@ -6,10 +6,11 @@ import json
 from pathlib import Path
 import re
 
-from .. import agy_native_input, cli_projector, opencode_source, trace_sources as sources
-from ..trace_schema import canonical_repo_root
-from . import conversation, event, ms, now_ms, ro, writer
-from .project import clean_final, obj, remember_native
+from azimuthd.tools.process import agy_native_input; from azimuthd.tools.inspection import cli_projector; from azimuthd.tools.history import opencode_source, trace_sources as sources
+from azimuthd.tools.history.trace_schema import canonical_repo_root
+from azimuthd.tools.history import event, ms, ro, writer
+from azimuthd.tools.history.project import clean_final, obj
+from azimuthd.tools.history.import_storage import open_conversation, save_cursor
 
 ENGINES = ('codex', 'claude', 'agy', 'dsh', 'opencode')
 SHELL = re.compile(r'<(environment_context|system-reminder|command-message|local-command-stdout|local-command-caveat|command-name|command-args)>.*?</\1>', re.S)
@@ -287,20 +288,11 @@ def import_all(path, core_path, engine='all', roots=None, *, dry_run=False, incl
                 if not rows and (cursor == current or not current and not cursor.get('pending_message')):
                     continue
                 with writer(path) as db:
-                    if db.execute('SELECT 1 FROM managed_native_sessions WHERE native_session_id=?',
-                                  (source.native_id,)).fetchone():
+                    conv = open_conversation(db, core, name, source.native_id, workspace=source.workspace,
+                                             repo_key=canonical_repo_root(source.workspace), title=source.title)
+                    if conv is None:
                         result['managed_skipped'] += 1
                         continue
-                    if core is not None:
-                        remember_native(db,core)
-                        if db.execute('SELECT 1 FROM managed_native_sessions WHERE native_session_id=?',
-                                      (source.native_id,)).fetchone():
-                            result['managed_skipped'] += 1
-                            continue
-                    conversation(db,conv,origin='imported_harness',source_kind=name,trust_scope='owner_private',
-                                 workspace=source.workspace,repo_key=canonical_repo_root(source.workspace),
-                                 title=source.title,native_session_id=source.native_id,
-                                 source_locator=f'{name}:{source.native_id}')
                     turn = db.execute('SELECT coalesce(max(turn_no),0) FROM qa_events WHERE conv_id=?',(conv,)).fetchone()[0]
                     max_turn = turn
                     count = 0
@@ -319,10 +311,6 @@ def import_all(path, core_path, engine='all', roots=None, *, dry_run=False, incl
                                             input_modality='text' if user else '',text_source='typed' if user else '',
                                             actor_role='owner' if user else 'assistant',is_owner=int(user),
                                             harness=name,model=source.model))
-                    db.execute('''INSERT INTO import_cursors VALUES(?,?,?,?,?,?,?)
-                        ON CONFLICT(source_kind,native_session_id) DO UPDATE SET source_path=excluded.source_path,
-                        cursor_json=excluded.cursor_json, imported_events=import_cursors.imported_events+excluded.imported_events,
-                        updated_at=excluded.updated_at''',
-                        (name,source.native_id,str(source.path),conv,json.dumps(cursor),count,now_ms()))
+                    save_cursor(db, name, source.native_id, str(source.path), conv, cursor, count)
                     result['imported_events'] += count
     return result
